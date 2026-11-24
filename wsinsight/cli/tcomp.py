@@ -77,6 +77,30 @@ _STORAGE_KWARGS = default_storage_kwargs()
         "no ``neighborhood_*`` columns are written."
     ),
 )
+@click.option(
+    "--compression",
+    "tcomp_compression",
+    type=click.Choice(["none", "gzip"], case_sensitive=False),
+    default="none",
+    show_default=True,
+    help=(
+        "Compression for CSV outputs (csv format only): 'none' writes <slide_id>.csv, "
+        "'gzip' writes <slide_id>.csv.gz (~6x smaller). Existing "
+        "outputs in either format are skipped unless --overwrite is given."
+    ),
+)
+@click.option(
+    "--format",
+    "tcomp_format",
+    type=click.Choice(["csv", "h5ad"], case_sensitive=False),
+    default="csv",
+    show_default=True,
+    help=(
+        "Per-slide output format: 'csv' writes tcomp-outputs-csv/<slide_id>.csv[.gz]; "
+        "'h5ad' writes tcomp-outputs-h5ad/<slide_id>.h5ad (AnnData: X = neighborhood "
+        "proportions, layers['counts'] = counts, obs = remaining columns)."
+    ),
+)
 def tcomp(
     *,
     results_dir: URIPath,
@@ -85,6 +109,8 @@ def tcomp(
     overwrite: bool = False,
     num_workers: int = 8,
     no_neighborhood: bool = False,
+    tcomp_compression: str = "none",
+    tcomp_format: str = "csv",
 ) -> None:
     """Compute triad-level neighborhood composition for WSInsight inference outputs.
 
@@ -95,9 +121,13 @@ def tcomp(
 
     \b
     Outputs written to <results-dir>/:
-      tcomp-outputs-csv/<slide_id>.csv   per-triad neighborhood composition
+      tcomp-outputs-csv/<slide_id>.csv[.gz]   (--format csv)
+      tcomp-outputs-h5ad/<slide_id>.h5ad   (--format h5ad)
+                                         per-triad neighborhood composition
     """
 
+    if tcomp_format.lower() == "h5ad" and tcomp_compression.lower() != "none":
+        raise click.UsageError("--compression is only supported with --format csv.")
     ensure_input_directory(results_dir, "--results-dir")
     slide_paths = list_analysis_slides(results_dir)
 
@@ -120,6 +150,8 @@ def tcomp(
         slide_mpp_lookup=build_slide_mpp_lookup(results_dir),
         overwrite=overwrite,
         no_neighborhood=no_neighborhood,
+        compression=tcomp_compression,
+        output_format=tcomp_format,
     )
 
     if failed:

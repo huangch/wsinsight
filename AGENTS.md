@@ -30,23 +30,24 @@ Whole-slide-image (WSI) inference pipeline: `wsinsight` CLI (click) → cell det
 ## MCP server (`wsinsight-mcp`)
 
 - Entry point `wsinsight.mcp.__main__:main`; extra `mcp = ["fastmcp>=4.0,<5"]`. stdio by default (works with VS Code Copilot); `--http HOST:PORT` (default 8765), `--experimental`, `--max-concurrent`.
-- Tools are auto-registered from the **bundled** `wsinsight/cli/cli_schema.json` (14 commands, `schema_version: 1`).
+- Tools are auto-registered from the **bundled** `wsinsight/cli/cli_schema.json` (15 commands, `schema_version: 1`).
 - The *command surface* is NOT regenerated at runtime; `wsinsight/mcp/schema.py::load_schema` only overlays the live model zoo on top (the `models` list and `model_name` choices) so `WSINSIGHT_ZOO_REGISTRY_PATH` is honoured.
 - After changing CLI params, regenerate the bundle:
   1. Run `wsinsight schema --output wsinsight/cli/cli_schema.json` with no local zoo registry resolvable (unset `WSINSIGHT_ZOO_REGISTRY_PATH`), otherwise machine-specific model names get baked into a committed file.
   2. Verify `tests/test_mcp_pkg/test_mcp.py` still passes (command-level parity only, not param-freshness).
 - `schema` excludes itself from its own output, so adding options to it (e.g. `--models-only`) never changes the bundle. It is also not exposed as an MCP tool — agents discover models via the `list_models` tool or the `wsinsight://models` resource, both of which read the registry through `wsinsight.modellib.models` (never `wsinfer_zoo.client.load_registry`, which ignores `WSINSIGHT_ZOO_REGISTRY_PATH` and reaches for HuggingFace).
-- By default only STABLE commands are exposed: `run, patch, infer, ncomp, export, reg`. `--experimental` adds: `hplot, hplot-finalize, ecomp, tcomp, niche, niche-profile, agg, import`.
-- Long-running commands (`run, patch, infer, ncomp, hplot, ecomp, tcomp, niche, agg`) return a `job_id`; clients poll `job_status`/`job_logs`/`cancel_job`. Poll `job_status` until it reports a terminal state (succeeded/failed/cancelled); on failure, fetch `job_logs` before retrying, and do not re-issue the same job while a prior one is still running.
+- By default only STABLE commands are exposed: `run, patch, infer, ncomp, export, reg`. `--experimental` adds: `hplot, hplot-finalize, icpp, ecomp, tcomp, niche, niche-profile, agg, import`.
+- Long-running commands (`run, patch, infer, ncomp, hplot, icpp, ecomp, tcomp, niche, agg`) return a `job_id`; clients poll `job_status`/`job_logs`/`cancel_job`. Poll `job_status` until it reports a terminal state (succeeded/failed/cancelled); on failure, fetch `job_logs` before retrying, and do not re-issue the same job while a prior one is still running.
 - The server reports `wsinsight.__version__` in its MCP `serverInfo`; without an explicit `version=` FastMCP would report its own.
 - Adapter (`wsinsight/mcp/adapters.py`) translates snake_case args → kebab-case `--flags` only. **No positional args are supported** — keep all CLI params flag-based.
 
-## Commands (14)
+## Commands (15)
 
-`run` (main pipeline), `patch`, `export`, `infer`, `ncomp`, `reg`, `hplot`, `hplot-finalize`, `ecomp`, `tcomp`, `niche`, `niche-profile`, `agg`, `import`. CLI source: `wsinsight/cli/cli.py`. All require `--results-dir`.
+`run` (main pipeline), `patch`, `export`, `infer`, `ncomp`, `reg`, `hplot`, `hplot-finalize`, `icpp`, `ecomp`, `tcomp`, `niche`, `niche-profile`, `agg`, `import`. CLI source: `wsinsight/cli/cli.py`. All require `--results-dir`.
 
-- `--wsi-dir` belongs only to the stages that read slide pixels: `run`, `patch`, `infer`, `reg`, `import`. The analysis stages (`ncomp`, `ecomp`, `tcomp`, `agg`, `hplot`, `niche`, `export`, `hplot-finalize`, `niche-profile`) **reject** it and derive the slide list from `patches/` under `--results-dir`.
+- `--wsi-dir` belongs only to the stages that read slide pixels: `run`, `patch`, `infer`, `reg`, `import`. The analysis stages (`ncomp`, `ecomp`, `tcomp`, `agg`, `hplot`, `icpp`, `niche`, `export`, `hplot-finalize`, `niche-profile`) **reject** it and derive the slide list from `patches/` under `--results-dir`.
 - `--spacing-um-px` on `run`/`patch` **overrides** the slide metadata (`0` = use metadata, error if the slide has none). `patch` records the spacing in `patches/<slide>.h5`; downstream stages read it back via `insight_helpers.build_slide_mpp_lookup`, so one flag governs the pipeline. `reg`'s same-named option is a fallback instead — don't unify them without checking `tests/test_spacing_contract.py`.
+- ICPP's cell-distance support is not a tissue mask: `masks/<slide>.jpg` is a thumbnail with drawn segmentation contours, not a binary mask.
 
 ## Tests & CI
 

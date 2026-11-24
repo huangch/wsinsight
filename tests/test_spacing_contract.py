@@ -31,7 +31,7 @@ from wsinsight.wsi import get_avg_mpp
 # Stages that read slide pixels, and therefore still take a slide directory.
 PIXEL_STAGES = {"patch", "run", "import", "infer", "reg"}
 # Stages that work from --results-dir alone.
-ANALYSIS_STAGES = {"ncomp", "ecomp", "tcomp", "agg", "hplot", "niche"}
+ANALYSIS_STAGES = {"ncomp", "ecomp", "tcomp", "agg", "hplot", "icpp", "niche"}
 
 
 def _flags(command: str) -> set[str]:

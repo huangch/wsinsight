@@ -112,3 +112,74 @@ def test_ecomp_end_to_end(tmp_path: Path):
 
     # Invariant 5: edge_length_um <= max_edge_um.
     assert (df["edge_length_um"] <= 50.0).all()
+
+
+def test_ecomp_gzip_output_matches_plain_and_replaces_stale_csv(tmp_path: Path):
+    from wsinsight.uri_path import URIPath
+
+    results_dir = _build_synthetic_cells(tmp_path, n=100)
+    fake_slide = tmp_path / "slides" / "synthetic.svs"
+    fake_slide.parent.mkdir(parents=True)
+    fake_slide.touch()
+    out_dir = results_dir / "ecomp-outputs-csv"
+
+    def _run(compression: str, overwrite: bool) -> list[str]:
+        with patch(
+            "wsinsight.insightlib.ecomp_generation.get_avg_mpp", return_value=1.0
+        ):
+            return ecomp_generation(
+                wsi_dir=URIPath(str(fake_slide.parent)),
+                slide_paths=[URIPath(str(fake_slide))],
+                results_dir=URIPath(str(results_dir)),
+                max_edge_um=50.0,
+                num_workers=1,
+                overwrite=overwrite,
+                compression=compression,
+            )
+
+    assert _run("none", overwrite=True) == []
+    plain = pd.read_csv(out_dir / "synthetic.csv")
+
+    # Without --overwrite an existing plain output is kept as-is.
+    assert _run("gzip", overwrite=False) == []
+    assert not (out_dir / "synthetic.csv.gz").exists()
+
+    assert _run("gzip", overwrite=True) == []
+    gz = out_dir / "synthetic.csv.gz"
+    assert gz.read_bytes()[:2] == b"\x1f\x8b"
+    assert not (out_dir / "synthetic.csv").exists()
+    assert sorted(p.name for p in out_dir.iterdir()) == ["synthetic.csv.gz"]
+    pd.testing.assert_frame_equal(pd.read_csv(gz), plain)
+
+
+def test_ecomp_h5ad_output_matches_csv(tmp_path: Path):
+    from wsinsight.insightlib.comp_io import read_comp_table
+    from wsinsight.uri_path import URIPath
+
+    results_dir = _build_synthetic_cells(tmp_path, n=100)
+    fake_slide = tmp_path / "slides" / "synthetic.svs"
+    fake_slide.parent.mkdir(parents=True)
+    fake_slide.touch()
+
+    for fmt in ("csv", "h5ad"):
+        with patch(
+            "wsinsight.insightlib.ecomp_generation.get_avg_mpp", return_value=1.0
+        ):
+            assert (
+                ecomp_generation(
+                    wsi_dir=URIPath(str(fake_slide.parent)),
+                    slide_paths=[URIPath(str(fake_slide))],
+                    results_dir=URIPath(str(results_dir)),
+                    max_edge_um=50.0,
+                    num_workers=1,
+                    overwrite=False,
+                    output_format=fmt,
+                )
+                == []
+            )
+
+    # CSV and h5ad outputs coexist in separate directories.
+    plain = pd.read_csv(results_dir / "ecomp-outputs-csv" / "synthetic.csv")
+    h5ad = read_comp_table(results_dir / "ecomp-outputs-h5ad" / "synthetic.h5ad")
+    # X/counts are stored as float32.
+    pd.testing.assert_frame_equal(h5ad, plain, check_dtype=False, rtol=1e-6)

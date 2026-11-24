@@ -8,7 +8,9 @@ counterpart of ``ncomp`` (cells) and ``ecomp`` (edges).
 Outputs
 -------
 Per slide
-    ``<results_dir>/tcomp-outputs-csv/<slide_id>.csv``
+    ``<results_dir>/tcomp-outputs-csv/<slide_id>.csv`` (``.csv.gz`` with
+    ``compression="gzip"``), or ``<results_dir>/tcomp-outputs-h5ad/<slide_id>.h5ad``
+    with ``output_format="h5ad"`` (see :mod:`.comp_io` for the AnnData layout)
     One row per Delaunay triad with columns:
         triad_id, vertex_{1,2,3}_id,
         centroid_x, centroid_y,
@@ -40,6 +42,10 @@ from ..cancel import critical_section
 from ..uri_path import URIPath
 from ..wsi import _validate_wsi_directory
 from ..wsi import get_avg_mpp
+from .comp_io import check_format
+from .comp_io import find_comp_output
+from .comp_io import output_dir
+from .comp_io import write_comp_output
 from .graph_cache import _cache_path
 from .graph_cache import get_or_build_delaunay
 from .graph_cache import read_graph_cache
@@ -82,13 +88,14 @@ def _worker(
     pbar_position: int = 1,
     display_id: str | None = None,
     no_neighborhood: bool = False,
+    compression: str = "none",
+    output_format: str = "csv",
 ) -> tuple[str, dict | None]:
     """Process a single slide to compute per-triad neighborhood composition."""
 
     slide_id = wsi_path.stem
-    tcomp_csv = results_dir / "tcomp-outputs-csv" / f"{slide_id}.csv"
-
-    if not overwrite and tcomp_csv.exists():
+    existing = find_comp_output(results_dir, "tcomp", slide_id, output_format)
+    if not overwrite and existing is not None:
         return slide_id, True
 
     desc = display_id or slide_id
@@ -156,9 +163,14 @@ def _worker(
     # --- Triad geometry -----------------------------------------------------
     if simplices_all.shape[0] == 0:
         inner.close()
-        tcomp_csv.parent.mkdir(parents=True, exist_ok=True)
-        with tcomp_csv.open("w", encoding="utf-8", newline="") as fp:
-            fp.write("triad_id\n")
+        write_comp_output(
+            pd.DataFrame(columns=["triad_id"]),
+            results_dir,
+            "tcomp",
+            slide_id,
+            output_format,
+            compression,
+        )
         return slide_id, True
 
     geom_all = triad_geometry(centers, simplices_all)
@@ -168,9 +180,14 @@ def _worker(
     simplices = simplices_all[max_edge_mask]
     if simplices.shape[0] == 0:
         inner.close()
-        tcomp_csv.parent.mkdir(parents=True, exist_ok=True)
-        with tcomp_csv.open("w", encoding="utf-8", newline="") as fp:
-            fp.write("triad_id\n")
+        write_comp_output(
+            pd.DataFrame(columns=["triad_id"]),
+            results_dir,
+            "tcomp",
+            slide_id,
+            output_format,
+            compression,
+        )
         return slide_id, True
 
     # Sort each simplex's vertex ids ascending for canonical (v1, v2, v3).
@@ -225,10 +242,10 @@ def _worker(
         _step("triad comp.")
 
         out_df = pd.DataFrame(data)
-        tcomp_csv.parent.mkdir(parents=True, exist_ok=True)
         with critical_section(f"saving tcomp output for {slide_id}"):
-            with tcomp_csv.open("w", encoding="utf-8", newline="") as fp:
-                out_df.to_csv(fp, index=False)
+            write_comp_output(
+                out_df, results_dir, "tcomp", slide_id, output_format, compression
+            )
         _step("save outputs")
         inner.close()
         return slide_id, True
@@ -327,10 +344,10 @@ def _worker(
 
     out_df = pd.DataFrame(data)
 
-    tcomp_csv.parent.mkdir(parents=True, exist_ok=True)
     with critical_section(f"saving tcomp output for {slide_id}"):
-        with tcomp_csv.open("w", encoding="utf-8", newline="") as fp:
-            out_df.to_csv(fp, index=False)
+        write_comp_output(
+            out_df, results_dir, "tcomp", slide_id, output_format, compression
+        )
     _step("save outputs")
 
     inner.close()
@@ -347,6 +364,8 @@ def tcomp_generation(
     slide_mpp_lookup: Mapping[str, float] | None = None,
     overwrite: bool = False,
     no_neighborhood: bool = False,
+    compression: str = "none",
+    output_format: str = "csv",
 ) -> list[str]:
     """Compute triad neighborhood composition for WSInsight outputs.
 
@@ -361,6 +380,7 @@ def tcomp_generation(
     results_dir = _as_uri_path(results_dir)  # type: ignore[assignment]
     if results_dir is None:
         raise ValueError("results_dir must be provided")
+    output_format, compression = check_format(output_format, compression)
     if not results_dir.exists():
         raise errors.ResultsDirectoryNotFound(results_dir)
 
@@ -397,8 +417,7 @@ def tcomp_generation(
     model_output_dir = results_dir / "model-outputs-csv"
     model_output_dir.mkdir(parents=True, exist_ok=True)
 
-    tcomp_dir = results_dir / "tcomp-outputs-csv"
-    tcomp_dir.mkdir(parents=True, exist_ok=True)
+    output_dir(results_dir, "tcomp", output_format).mkdir(parents=True, exist_ok=True)
 
     graph_cache_dir = results_dir / "graphs"
     graph_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -431,6 +450,8 @@ def tcomp_generation(
                 graph_cache_dir,
                 (i % num_workers) + 1,
                 no_neighborhood=no_neighborhood,
+                compression=compression,
+                output_format=output_format,
                 display_id=short_ids.get(wsi_path.stem, wsi_path.stem),
             ): wsi_path.stem
             for i, (wsi_path, model_output_csv) in enumerate(jobs)

@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from tqdm.auto import tqdm
 
+from .insightlib.comp_io import find_comp_output
+from .insightlib.comp_io import read_comp_table
 from .uri_path import URIPath
 
 PathLike = Union[Path, URIPath]
@@ -212,7 +214,8 @@ def build_export_csvs(
     Sources (all optional — skipped when absent or not in ``include``):
     * ``model-outputs-csv/<slide>.csv``  — base inference + reg columns (always)
     * ``hplot-outputs-csv/cells/<slide>.csv`` — H-Plot per-cell features
-    * ``ncomp-outputs-csv/<slide>.csv`` — neighbourhood composition
+    * ``ncomp-outputs-csv/<slide>.csv[.gz]`` or ``ncomp-outputs-h5ad/<slide>.h5ad``
+      — neighbourhood composition
     * ``niche-outputs-csv/cells/<slide>.csv`` — cell morphology embeddings
     * ``imported-xenium/<slide>.h5ad`` — Xenium per-cell summaries
 
@@ -227,7 +230,6 @@ def build_export_csvs(
 
     # Source directories
     hplot_cells_dir = results_dir / "hplot-outputs-csv" / "cells"
-    ncomp_dir = results_dir / "ncomp-outputs-csv"
     niche_cells_dir = results_dir / "niche-outputs-csv" / "cells"
     xenium_dir = results_dir / "imported-xenium"
 
@@ -269,9 +271,9 @@ def build_export_csvs(
 
         # --- ncomp (join on center_x, center_y) -----------------------------
         if "ncomp" in include:
-            ncomp_csv = ncomp_dir / f"{slide_id}.csv"
-            if ncomp_csv.exists():
-                ndf = _read_csv(ncomp_csv)
+            ncomp_out = find_comp_output(results_dir, "ncomp", slide_id)
+            if ncomp_out is not None:
+                ndf = read_comp_table(ncomp_out)
                 new_cols = [c for c in ndf.columns if c not in df.columns]
                 if new_cols and "center_x" in ndf.columns and "center_y" in ndf.columns:
                     df = df.merge(

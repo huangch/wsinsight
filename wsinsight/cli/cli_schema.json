@@ -148,7 +148,7 @@
       ]
     },
     "ecomp": {
-      "help": "Compute edge-level neighborhood composition for WSInsight inference outputs.\n\n    For every Delaunay edge (two cells connected in the triangulation), the\n    k-hop neighboring edges are collected from the line graph and the\n    proportion of each edge type in that neighborhood is recorded.\n\n    \b\n    Outputs written to <results-dir>/:\n      ecomp-outputs-csv/<slide_id>.csv   per-edge neighborhood composition",
+      "help": "Compute edge-level neighborhood composition for WSInsight inference outputs.\n\n    For every Delaunay edge (two cells connected in the triangulation), the\n    k-hop neighboring edges are collected from the line graph and the\n    proportion of each edge type in that neighborhood is recorded.\n\n    \b\n    Outputs written to <results-dir>/:\n      ecomp-outputs-csv/<slide_id>.csv[.gz]   (--format csv)\n      ecomp-outputs-h5ad/<slide_id>.h5ad   (--format h5ad)\n                                         per-edge neighborhood composition",
       "name": "ecomp",
       "params": [
         {
@@ -232,6 +232,42 @@
           "kind": "bool",
           "multiple": false,
           "name": "no_neighborhood",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "flags": [
+            "--compression"
+          ],
+          "help": "Compression for CSV outputs (csv format only): 'none' writes <slide_id>.csv, 'gzip' writes <slide_id>.csv.gz (~5x smaller). Existing outputs in either format are skipped unless --overwrite is given.",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ecomp_compression",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "csv",
+            "h5ad"
+          ],
+          "default": "csv",
+          "flags": [
+            "--format"
+          ],
+          "help": "Per-slide output format: 'csv' writes ecomp-outputs-csv/<slide_id>.csv[.gz]; 'h5ad' writes ecomp-outputs-h5ad/<slide_id>.h5ad (AnnData: X = neighborhood proportions, layers['counts'] = counts, obs = remaining columns).",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ecomp_format",
           "nargs": 1,
           "param_type": "option",
           "required": false
@@ -642,6 +678,223 @@
         }
       ]
     },
+    "icpp": {
+      "help": "Infer KDE-guided paths from target cells outside an H-Plot base region.\n\n    Run H-Plot first and supply the same graph/region settings.  Paths are\n    inferred from a static image, not observed cell migrations.\n\n    \b\n    Outputs under icpp-outputs-csv/:\n      paths/<slide>.csv      per-path fate, termination and entry distance\n      nodes/<slide>.csv      path coordinates in microns\n      profiles/<slide>.csv   virtual-neighborhood compositions along paths\n      metadata/<slide>.json  input/settings and output checksums",
+      "name": "icpp",
+      "params": [
+        {
+          "default": null,
+          "flags": [
+            "-o",
+            "--results-dir"
+          ],
+          "help": "Results directory containing patch metadata and H-Plot cell outputs.",
+          "is_flag": false,
+          "kind": "string",
+          "multiple": false,
+          "name": "results_dir",
+          "nargs": 1,
+          "param_type": "option",
+          "required": true
+        },
+        {
+          "default": 25.0,
+          "flags": [
+            "--max-neighbor-distance"
+          ],
+          "help": "Maximum Delaunay edge length in \u00b5m; must match H-Plot.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "max_neighbor_distance",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 2,
+          "flags": [
+            "--k"
+          ],
+          "help": "Neighborhood hops; must match H-Plot.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "k",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 8,
+          "flags": [
+            "--n"
+          ],
+          "help": "Minimum number of neighborhood cells; must match H-Plot.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "n",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 0.5,
+          "flags": [
+            "--r"
+          ],
+          "help": "Minimum base-cell fraction; must match H-Plot.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "r",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 30.0,
+          "flags": [
+            "--bandwidth-um"
+          ],
+          "help": "Gaussian KDE bandwidth in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "bandwidth_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 5.0,
+          "flags": [
+            "--grid-spacing-um"
+          ],
+          "help": "KDE grid spacing in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "grid_spacing_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 5.0,
+          "flags": [
+            "--step-um"
+          ],
+          "help": "RK4 integration step in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "step_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 40.0,
+          "flags": [
+            "--support-um"
+          ],
+          "help": "Maximum distance to a detected cell along a path segment, in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "support_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 500.0,
+          "flags": [
+            "--max-length-um"
+          ],
+          "help": "Maximum total path length in \u00b5m, including the post-entry segment.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "max_length_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 50.0,
+          "flags": [
+            "--post-entry-um"
+          ],
+          "help": "Path length to trace after first entering the base region, in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "post_entry_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 10.0,
+          "flags": [
+            "--profile-spacing-um"
+          ],
+          "help": "Spacing in \u00b5m of the neighborhood profiles along each path.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "profile_spacing_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--max-origins"
+          ],
+          "help": "Optionally sample this many outside target cells per slide before tracing.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "max_origins",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 42,
+          "flags": [
+            "--seed"
+          ],
+          "help": "Random seed for optional per-slide origin sampling.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "seed",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": false,
+          "flags": [
+            "--overwrite"
+          ],
+          "help": "Recompute existing ICPP outputs.",
+          "is_flag": true,
+          "kind": "bool",
+          "multiple": false,
+          "name": "overwrite",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        }
+      ]
+    },
     "import": {
       "help": "Import spatial-transcriptomics gene expression onto WSInsight cells.\n\n    \b\n    For each sample in the sptx-list manifest:\n      \u2022 map cell centroids (\u00b5m) onto the H&E via the ST2WSI transform,\n      \u2022 match each cell to the nearest model-output detection,\n      \u2022 write one AnnData whose obs carries EVERY model-output-csv column of the\n        matched detection (prefixed ``model_``, NaN when a cell has no match) plus\n        ``model_cell_id`` (== WSInsight's export-h5ad obs index), so the h5ad is\n        self-contained and needs no join back to the CSV. Optional per-cell\n        sources requested via ``--include`` are merged the same way under their\n        own prefixes (``niche_`` / ``hplot_`` / ``ncomp_``).\n\n    \b\n    platform=xenium (default):\n      sptx-list paths point to raw Xenium output directories.\n\n    \b\n    platform=xenium-h5ad:\n      sptx-list paths point to sptxinsight annotated.h5ad files.\n      The 3rd column of the sptx-list manifest supplies the per-sample\n      ST2WSI transform directory (registration_params.json etc.).\n      sptxinsight obs columns are carried over under the ``sptx_`` prefix.\n\n    \b\n    Output written to <results-dir>/:\n      imported-xenium/<sample_id>.h5ad",
       "name": "import",
@@ -896,7 +1149,7 @@
           "flags": [
             "--qupath-geojson-detection-dir"
           ],
-          "help": "Directory containing geojson files generated by QuPath. The detection in the geojson files will be used.",
+          "help": "Directory containing geojson files generated by QuPath. Coordinates are full-resolution pixels from the top-left image origin, not microns.",
           "is_flag": false,
           "kind": "string",
           "multiple": false,
@@ -910,7 +1163,7 @@
           "flags": [
             "--qupath-geojson-annotation-dir"
           ],
-          "help": "Directory containing QuPath annotation geojson files; their region labels seed the pseudo-model.",
+          "help": "Directory of annotation GeoJSON in full-resolution pixels. Each patch receives the class covering its center; conflicting classes fail.",
           "is_flag": false,
           "kind": "string",
           "multiple": false,
@@ -1172,7 +1425,7 @@
       ]
     },
     "ncomp": {
-      "help": "Compute neighborhood composition for each cell in WSInsight inference outputs.\n\n    For every cell (cell type determined by the highest ``prob_*`` score),\n    the k-hop Delaunay graph neighbors are collected and the proportion of each\n    cell type in that neighborhood is recorded.\n\n    \b\n    Outputs written to <results-dir>/:\n      ncomp-outputs-csv/<slide_id>.csv   per-cell neighborhood composition",
+      "help": "Compute neighborhood composition for each cell in WSInsight inference outputs.\n\n    For every cell (cell type determined by the highest ``prob_*`` score),\n    the k-hop Delaunay graph neighbors are collected and the proportion of each\n    cell type in that neighborhood is recorded.\n\n    \b\n    Outputs written to <results-dir>/:\n      ncomp-outputs-csv/<slide_id>.csv[.gz]   (--format csv)\n      ncomp-outputs-h5ad/<slide_id>.h5ad   (--format h5ad)\n                                         per-cell neighborhood composition",
       "name": "ncomp",
       "params": [
         {
@@ -1242,6 +1495,42 @@
           "kind": "int",
           "multiple": false,
           "name": "num_workers",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "flags": [
+            "--compression"
+          ],
+          "help": "Compression for CSV outputs (csv format only): 'none' writes <slide_id>.csv, 'gzip' writes <slide_id>.csv.gz. Existing outputs in either format are skipped unless --overwrite is given.",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ncomp_compression",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "csv",
+            "h5ad"
+          ],
+          "default": "csv",
+          "flags": [
+            "--format"
+          ],
+          "help": "Per-slide output format: 'csv' writes ncomp-outputs-csv/<slide_id>.csv[.gz]; 'h5ad' writes ncomp-outputs-h5ad/<slide_id>.h5ad (AnnData: X = neighborhood proportions, layers['counts'] = counts, obs = remaining columns).",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ncomp_format",
           "nargs": 1,
           "param_type": "option",
           "required": false
@@ -1711,7 +2000,7 @@
           "flags": [
             "--qupath-geojson-detection-dir"
           ],
-          "help": "Directory containing geojson files generated by QuPath. The detection in the geojson files will be used.",
+          "help": "Directory containing geojson files generated by QuPath. Coordinates are full-resolution pixels from the top-left image origin, not microns.",
           "is_flag": false,
           "kind": "string",
           "multiple": false,
@@ -1725,7 +2014,7 @@
           "flags": [
             "--qupath-geojson-annotation-dir"
           ],
-          "help": "Directory containing geojson files generated by QuPath. The annotation in the geojson files will be used.",
+          "help": "Directory of annotation GeoJSON in full-resolution image pixels from the top-left origin.",
           "is_flag": false,
           "kind": "string",
           "multiple": false,
@@ -2288,7 +2577,7 @@
           "flags": [
             "--qupath-geojson-detection-dir"
           ],
-          "help": "Directory containing geojson files generated by QuPath. The detection in the geojson files will be used.",
+          "help": "Directory containing geojson files generated by QuPath. Coordinates are full-resolution pixels from the top-left image origin, not microns.",
           "is_flag": false,
           "kind": "string",
           "multiple": false,
@@ -2302,7 +2591,7 @@
           "flags": [
             "--qupath-geojson-annotation-dir"
           ],
-          "help": "Directory containing QuPath annotation geojson files; their region labels seed the pseudo-model.",
+          "help": "Directory of annotation GeoJSON in full-resolution pixels. Each patch receives the class covering its center; conflicting classes fail.",
           "is_flag": false,
           "kind": "string",
           "multiple": false,
@@ -2911,6 +3200,24 @@
           "required": false
         },
         {
+          "choices": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "flags": [
+            "--ncomp-compression"
+          ],
+          "help": "Compression for ncomp CSV outputs: 'none' (.csv) or 'gzip' (.csv.gz). CSV format only.",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ncomp_compression",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
           "default": false,
           "flags": [
             "--ecomp"
@@ -2967,6 +3274,24 @@
           "required": false
         },
         {
+          "choices": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "flags": [
+            "--ecomp-compression"
+          ],
+          "help": "Compression for ecomp CSV outputs: 'none' (.csv) or 'gzip' (.csv.gz). CSV format only.",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ecomp_compression",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
           "default": false,
           "flags": [
             "--tcomp"
@@ -3018,6 +3343,24 @@
           "kind": "bool",
           "multiple": false,
           "name": "tcomp_no_neighborhood",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "flags": [
+            "--tcomp-compression"
+          ],
+          "help": "Compression for tcomp CSV outputs: 'none' (.csv) or 'gzip' (.csv.gz). CSV format only.",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "tcomp_compression",
           "nargs": 1,
           "param_type": "option",
           "required": false
@@ -3596,11 +3939,65 @@
           "nargs": 1,
           "param_type": "option",
           "required": false
+        },
+        {
+          "choices": [
+            "csv",
+            "h5ad"
+          ],
+          "default": "csv",
+          "flags": [
+            "--ncomp-format"
+          ],
+          "help": "Output format for ncomp: 'csv' (ncomp-outputs-csv/) or 'h5ad' (ncomp-outputs-h5ad/).",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ncomp_format",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "csv",
+            "h5ad"
+          ],
+          "default": "csv",
+          "flags": [
+            "--ecomp-format"
+          ],
+          "help": "Output format for ecomp: 'csv' (ecomp-outputs-csv/) or 'h5ad' (ecomp-outputs-h5ad/).",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "ecomp_format",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "csv",
+            "h5ad"
+          ],
+          "default": "csv",
+          "flags": [
+            "--tcomp-format"
+          ],
+          "help": "Output format for tcomp: 'csv' (tcomp-outputs-csv/) or 'h5ad' (tcomp-outputs-h5ad/).",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "tcomp_format",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
         }
       ]
     },
     "tcomp": {
-      "help": "Compute triad-level neighborhood composition for WSInsight inference outputs.\n\n    For every Delaunay triad (triangle of three cells), the k-hop neighboring\n    triads are collected from the dual graph and the proportion of each triad\n    type in that neighborhood is recorded, together with per-triad geometric\n    features (area, perimeter, regularity, max edge length).\n\n    \b\n    Outputs written to <results-dir>/:\n      tcomp-outputs-csv/<slide_id>.csv   per-triad neighborhood composition",
+      "help": "Compute triad-level neighborhood composition for WSInsight inference outputs.\n\n    For every Delaunay triad (triangle of three cells), the k-hop neighboring\n    triads are collected from the dual graph and the proportion of each triad\n    type in that neighborhood is recorded, together with per-triad geometric\n    features (area, perimeter, regularity, max edge length).\n\n    \b\n    Outputs written to <results-dir>/:\n      tcomp-outputs-csv/<slide_id>.csv[.gz]   (--format csv)\n      tcomp-outputs-h5ad/<slide_id>.h5ad   (--format h5ad)\n                                         per-triad neighborhood composition",
       "name": "tcomp",
       "params": [
         {
@@ -3684,6 +4081,42 @@
           "kind": "bool",
           "multiple": false,
           "name": "no_neighborhood",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "flags": [
+            "--compression"
+          ],
+          "help": "Compression for CSV outputs (csv format only): 'none' writes <slide_id>.csv, 'gzip' writes <slide_id>.csv.gz (~6x smaller). Existing outputs in either format are skipped unless --overwrite is given.",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "tcomp_compression",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "choices": [
+            "csv",
+            "h5ad"
+          ],
+          "default": "csv",
+          "flags": [
+            "--format"
+          ],
+          "help": "Per-slide output format: 'csv' writes tcomp-outputs-csv/<slide_id>.csv[.gz]; 'h5ad' writes tcomp-outputs-h5ad/<slide_id>.h5ad (AnnData: X = neighborhood proportions, layers['counts'] = counts, obs = remaining columns).",
+          "is_flag": false,
+          "kind": "choice",
+          "multiple": false,
+          "name": "tcomp_format",
           "nargs": 1,
           "param_type": "option",
           "required": false

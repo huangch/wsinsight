@@ -39,6 +39,8 @@ from typing import Optional
 import click
 
 from ..bunwarp import map_cells
+from ..insightlib.comp_io import find_comp_output
+from ..insightlib.comp_io import read_comp_table
 from ..uri_path import URIPath
 from ..uri_path import URIPathType
 from ..wsi import get_avg_mpp
@@ -356,13 +358,18 @@ def _process_sample(
     if include and results_dir is not None:
         for key in include:
             prefix, rel = _ADDON_SOURCES[key]
-            src_csv = results_dir
-            for part in rel:
-                src_csv = src_csv / part
-            src_csv = src_csv / f"{sample_id}.csv"
-            if not src_csv.exists():
+            if key == "ncomp":
+                src_csv = find_comp_output(results_dir, "ncomp", sample_id)
+            else:
+                src_csv = results_dir
+                for part in rel:
+                    src_csv = src_csv / part
+                src_csv = src_csv / f"{sample_id}.csv"
+                if not src_csv.exists():
+                    src_csv = None
+            if src_csv is None:
                 continue
-            src_df = pd.read_csv(os.fspath(src_csv))
+            src_df = read_comp_table(src_csv)
             obs = _merge_source(obs, src_df, matched, prefix, claimed)
             sources.append(key)
 
@@ -576,13 +583,18 @@ def _process_sample_h5ad(
     if include and results_dir is not None:
         for key in include:
             prefix, rel = _ADDON_SOURCES[key]
-            src_csv = results_dir
-            for part in rel:
-                src_csv = src_csv / part
-            src_csv = src_csv / f"{sample_id}.csv"
-            if not src_csv.exists():
+            if key == "ncomp":
+                src_csv = find_comp_output(results_dir, "ncomp", sample_id)
+            else:
+                src_csv = results_dir
+                for part in rel:
+                    src_csv = src_csv / part
+                src_csv = src_csv / f"{sample_id}.csv"
+                if not src_csv.exists():
+                    src_csv = None
+            if src_csv is None:
                 continue
-            src_df = pd.read_csv(os.fspath(src_csv))
+            src_df = read_comp_table(src_csv)
             obs = _merge_source(obs, src_df, matched, prefix, claimed)
             sources.append(key)
 

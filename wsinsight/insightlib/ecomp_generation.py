@@ -8,7 +8,9 @@ a common vertex are neighbors).  This is the 1-simplex counterpart of
 Outputs
 -------
 Per slide
-    ``<results_dir>/ecomp-outputs-csv/<slide_id>.csv``
+    ``<results_dir>/ecomp-outputs-csv/<slide_id>.csv`` (``.csv.gz`` with
+    ``compression="gzip"``), or ``<results_dir>/ecomp-outputs-h5ad/<slide_id>.h5ad``
+    with ``output_format="h5ad"`` (see :mod:`.comp_io` for the AnnData layout)
     One row per Delaunay edge with columns:
         edge_id, vertex_1_id, vertex_2_id,
         center_x, center_y, edge_length_um,
@@ -37,6 +39,10 @@ from ..cancel import critical_section
 from ..uri_path import URIPath
 from ..wsi import _validate_wsi_directory
 from ..wsi import get_avg_mpp
+from .comp_io import check_format
+from .comp_io import find_comp_output
+from .comp_io import output_dir
+from .comp_io import write_comp_output
 from .graph_cache import _cache_path
 from .graph_cache import get_or_build_delaunay
 from .graph_cache import read_graph_cache
@@ -89,13 +95,14 @@ def _worker(
     display_id: str | None = None,
     device: str = "auto",
     no_neighborhood: bool = False,
+    compression: str = "none",
+    output_format: str = "csv",
 ) -> tuple[str, dict | None]:
     """Process a single slide to compute per-edge neighborhood composition."""
 
     slide_id = wsi_path.stem
-    ecomp_csv = results_dir / "ecomp-outputs-csv" / f"{slide_id}.csv"
-
-    if not overwrite and ecomp_csv.exists():
+    existing = find_comp_output(results_dir, "ecomp", slide_id, output_format)
+    if not overwrite and existing is not None:
         return slide_id, True
 
     desc = display_id or slide_id
@@ -176,9 +183,14 @@ def _worker(
     if E == 0:
         inner.close()
         # Write an empty CSV with expected header so downstream tools don't fail.
-        ecomp_csv.parent.mkdir(parents=True, exist_ok=True)
-        with ecomp_csv.open("w", encoding="utf-8", newline="") as fp:
-            fp.write("edge_id\n")
+        write_comp_output(
+            pd.DataFrame(columns=["edge_id"]),
+            results_dir,
+            "ecomp",
+            slide_id,
+            output_format,
+            compression,
+        )
         return slide_id, True
     _step("triangulate")
 
@@ -233,10 +245,10 @@ def _worker(
         _step("edge comp.")
 
         out_df = pd.DataFrame(data)
-        ecomp_csv.parent.mkdir(parents=True, exist_ok=True)
         with critical_section(f"saving ecomp output for {slide_id}"):
-            with ecomp_csv.open("w", encoding="utf-8", newline="") as fp:
-                out_df.to_csv(fp, index=False)
+            write_comp_output(
+                out_df, results_dir, "ecomp", slide_id, output_format, compression
+            )
         _step("save outputs")
         inner.close()
         return slide_id, True
@@ -376,10 +388,10 @@ def _worker(
 
     out_df = pd.DataFrame(data)
 
-    ecomp_csv.parent.mkdir(parents=True, exist_ok=True)
     with critical_section(f"saving ecomp output for {slide_id}"):
-        with ecomp_csv.open("w", encoding="utf-8", newline="") as fp:
-            out_df.to_csv(fp, index=False)
+        write_comp_output(
+            out_df, results_dir, "ecomp", slide_id, output_format, compression
+        )
     _step("save outputs")
 
     inner.close()
@@ -397,6 +409,8 @@ def ecomp_generation(
     overwrite: bool = False,
     device: str = "auto",
     no_neighborhood: bool = False,
+    compression: str = "none",
+    output_format: str = "csv",
 ) -> list[str]:
     """Compute edge neighborhood composition for WSInsight outputs.
 
@@ -416,6 +430,7 @@ def ecomp_generation(
     results_dir = _as_uri_path(results_dir)  # type: ignore[assignment]
     if results_dir is None:
         raise ValueError("results_dir must be provided")
+    output_format, compression = check_format(output_format, compression)
     if not results_dir.exists():
         raise errors.ResultsDirectoryNotFound(results_dir)
 
@@ -452,8 +467,7 @@ def ecomp_generation(
     model_output_dir = results_dir / "model-outputs-csv"
     model_output_dir.mkdir(parents=True, exist_ok=True)
 
-    ecomp_dir = results_dir / "ecomp-outputs-csv"
-    ecomp_dir.mkdir(parents=True, exist_ok=True)
+    output_dir(results_dir, "ecomp", output_format).mkdir(parents=True, exist_ok=True)
 
     graph_cache_dir = results_dir / "graphs"
     graph_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -494,6 +508,8 @@ def ecomp_generation(
                 (i % num_workers) + 1,
                 device=resolved_device,
                 no_neighborhood=no_neighborhood,
+                compression=compression,
+                output_format=output_format,
                 display_id=short_ids.get(wsi_path.stem, wsi_path.stem),
             ): wsi_path.stem
             for i, (wsi_path, model_output_csv) in enumerate(jobs)

@@ -22,6 +22,7 @@ from shapely.geometry import Polygon
 from stardist.models import StarDist2D
 from tifffile import imread
 
+from ..geojson import qupath_geojson_patch_coordinates
 from ..uri_path import URIPath
 from ..wsi import _validate_wsi_directory
 from ..wsi import get_avg_mpp
@@ -83,7 +84,16 @@ def segment_and_patch_one_slide(
     patch_path = save_dir / PATCHES_DIR / f"{slide_prefix}.h5"
     mask_path = save_dir / MASKS_DIR / f"{slide_prefix}.jpg"
 
-    if not overwrite and patch_path.exists() and mask_path.exists():
+    has_external_detections = (
+        qupath_measurement_detection_dir is not None
+        or qupath_geojson_detection_dir is not None
+    )
+    if (
+        not overwrite
+        and not has_external_detections
+        and patch_path.exists()
+        and mask_path.exists()
+    ):
         logger.info(
             "Patch output and mask output files already exist (use --overwrite to regenerate)"
         )
@@ -228,7 +238,6 @@ def segment_and_patch_one_slide(
         and qupath_geojson_annotation_dir is None
     ):
         patch_size = patch_size_px
-        half_patch_size = round(patch_size / 2)
 
         slide_geojson = qupath_geojson_detection_dir / f"{slide_prefix}.geojson"
 
@@ -241,13 +250,12 @@ def segment_and_patch_one_slide(
             gdf = gpd.read_file(slide_geojson)
             gdf.set_crs(None, allow_override=True)
 
-            x = (gdf.geometry.centroid.x / mpp) - half_patch_size
-            y = (gdf.geometry.centroid.y / mpp) - half_patch_size
-
-            x = x.to_numpy().round().astype(np.int32)
-            y = y.to_numpy().round().astype(np.int32)
-
-            coords = np.column_stack([x, y])
+            coords = qupath_geojson_patch_coordinates(
+                gdf.geometry,
+                patch_size,
+                slide_width=slide_width,
+                slide_height=slide_height,
+            )
 
             gdf = gdf[gdf.geometry.notnull()]
             gdf = gdf[gdf.geometry.geom_type.isin(["Polygon", "MultiPolygon"])]
@@ -503,7 +511,7 @@ def segment_and_patch_directory_of_slides(
     with tqdm.tqdm(total=len(slide_paths), desc="Slides", position=0) as pbar:
         for i, slide_path in enumerate(slide_paths):
             logger.info(
-                f"Slide {i+1} of {len(slide_paths)} ({(i+1)/len(slide_paths):.2%})"
+                f"Slide {i + 1} of {len(slide_paths)} ({(i + 1) / len(slide_paths):.2%})"
             )
             try:
                 segment_and_patch_one_slide(

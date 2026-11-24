@@ -11,7 +11,9 @@ used by H-Plot, ``ecomp``, and ``tcomp``.
 Outputs
 -------
 Per slide
-    ``<results_dir>/ncomp-outputs-csv/<slide_id>.csv``
+    ``<results_dir>/ncomp-outputs-csv/<slide_id>.csv`` (``.csv.gz`` with
+    ``compression="gzip"``), or ``<results_dir>/ncomp-outputs-h5ad/<slide_id>.h5ad``
+    with ``output_format="h5ad"`` (see :mod:`.comp_io` for the AnnData layout)
     One row per target cell with columns:
         center_x, center_y, cell_type,
         neighborhood_size, ncomp_count_<type…>, ncomp_prop_<type…>
@@ -35,6 +37,10 @@ from ..cancel import critical_section
 from ..uri_path import URIPath
 from ..wsi import _validate_wsi_directory
 from ..wsi import get_avg_mpp
+from .comp_io import check_format
+from .comp_io import find_comp_output
+from .comp_io import output_dir
+from .comp_io import write_comp_output
 from .graph_cache import get_or_build_delaunay
 from .insight_helpers import compute_cell_center_points
 from .insight_helpers import delaunay_triangulation
@@ -65,13 +71,14 @@ def _worker(
     graph_cache_dir: Path | URIPath | None = None,
     pbar_position: int = 1,
     display_id: str | None = None,
+    compression: str = "none",
+    output_format: str = "csv",
 ) -> tuple[str, dict | None]:
     """Process a single slide to compute per-cell neighborhood composition."""
 
     slide_id = wsi_path.stem
-    ncomp_csv = results_dir / "ncomp-outputs-csv" / f"{slide_id}.csv"
-
-    if not overwrite and ncomp_csv.exists():
+    existing = find_comp_output(results_dir, "ncomp", slide_id, output_format)
+    if not overwrite and existing is not None:
         return slide_id, True
 
     desc = display_id or slide_id
@@ -188,10 +195,10 @@ def _worker(
     per_cell_df = pd.DataFrame(per_cell_data)
 
     # --- Save ---------------------------------------------------------------
-    ncomp_csv.parent.mkdir(parents=True, exist_ok=True)
     with critical_section(f"saving ncomp output for {slide_id}"):
-        with ncomp_csv.open("w", encoding="utf-8", newline="") as fp:
-            per_cell_df.to_csv(fp, index=False)
+        write_comp_output(
+            per_cell_df, results_dir, "ncomp", slide_id, output_format, compression
+        )
     _step("save outputs")
 
     inner.close()
@@ -207,6 +214,8 @@ def ncomp_generation(
     num_workers: int = 8,
     slide_mpp_lookup: Mapping[str, float] | None = None,
     overwrite: bool = False,
+    compression: str = "none",
+    output_format: str = "csv",
 ) -> list[str]:
     """Compute neighborhood composition for WSInsight outputs and persist CSVs.
 
@@ -227,7 +236,14 @@ def ncomp_generation(
     slide_mpp_lookup:
         Optional pre-computed slide-id → µm/px mapping (avoids reading WSIs).
     overwrite:
-        When ``False``, skip slides whose per-slide CSV already exists.
+        When ``False``, skip slides whose output already exists in the
+        requested format (plain and gzip CSV count as the same format).
+    compression:
+        ``"none"`` writes ``<slide_id>.csv``; ``"gzip"`` writes
+        ``<slide_id>.csv.gz``.
+    output_format:
+        ``"csv"`` (default) or ``"h5ad"``.  *compression* must be ``"none"``
+        for ``"h5ad"``.
 
     Returns
     -------
@@ -243,6 +259,7 @@ def ncomp_generation(
     results_dir = _as_uri_path(results_dir)  # type: ignore[assignment]
     if results_dir is None:
         raise ValueError("results_dir must be provided")
+    output_format, compression = check_format(output_format, compression)
     if not results_dir.exists():
         raise errors.ResultsDirectoryNotFound(results_dir)
 
@@ -279,8 +296,7 @@ def ncomp_generation(
     model_output_dir = results_dir / "model-outputs-csv"
     model_output_dir.mkdir(parents=True, exist_ok=True)
 
-    ncomp_dir = results_dir / "ncomp-outputs-csv"
-    ncomp_dir.mkdir(parents=True, exist_ok=True)
+    output_dir(results_dir, "ncomp", output_format).mkdir(parents=True, exist_ok=True)
 
     graph_cache_dir = results_dir / "graphs"
     graph_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -313,6 +329,8 @@ def ncomp_generation(
                 graph_cache_dir,
                 (i % num_workers) + 1,
                 display_id=short_ids.get(wsi_path.stem, wsi_path.stem),
+                compression=compression,
+                output_format=output_format,
             ): wsi_path.stem
             for i, (wsi_path, model_output_csv) in enumerate(jobs)
         }

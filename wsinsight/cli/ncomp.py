@@ -108,6 +108,30 @@ def _csv_to_list(
     type=click.IntRange(min=1),
     help="Number of slides to process concurrently.",
 )
+@click.option(
+    "--compression",
+    "ncomp_compression",
+    type=click.Choice(["none", "gzip"], case_sensitive=False),
+    default="none",
+    show_default=True,
+    help=(
+        "Compression for CSV outputs (csv format only): 'none' writes <slide_id>.csv, "
+        "'gzip' writes <slide_id>.csv.gz. Existing "
+        "outputs in either format are skipped unless --overwrite is given."
+    ),
+)
+@click.option(
+    "--format",
+    "ncomp_format",
+    type=click.Choice(["csv", "h5ad"], case_sensitive=False),
+    default="csv",
+    show_default=True,
+    help=(
+        "Per-slide output format: 'csv' writes ncomp-outputs-csv/<slide_id>.csv[.gz]; "
+        "'h5ad' writes ncomp-outputs-h5ad/<slide_id>.h5ad (AnnData: X = neighborhood "
+        "proportions, layers['counts'] = counts, obs = remaining columns)."
+    ),
+)
 def ncomp(
     *,
     results_dir: URIPath,
@@ -115,6 +139,8 @@ def ncomp(
     ncomp_k: int = 2,
     overwrite: bool = False,
     num_workers: int = 8,
+    ncomp_compression: str = "none",
+    ncomp_format: str = "csv",
 ) -> None:
     """Compute neighborhood composition for each cell in WSInsight inference outputs.
 
@@ -124,9 +150,13 @@ def ncomp(
 
     \b
     Outputs written to <results-dir>/:
-      ncomp-outputs-csv/<slide_id>.csv   per-cell neighborhood composition
+      ncomp-outputs-csv/<slide_id>.csv[.gz]   (--format csv)
+      ncomp-outputs-h5ad/<slide_id>.h5ad   (--format h5ad)
+                                         per-cell neighborhood composition
     """
 
+    if ncomp_format.lower() == "h5ad" and ncomp_compression.lower() != "none":
+        raise click.UsageError("--compression is only supported with --format csv.")
     ensure_input_directory(results_dir, "--results-dir")
     slide_paths = list_analysis_slides(results_dir)
 
@@ -148,6 +178,8 @@ def ncomp(
         num_workers=num_workers,
         slide_mpp_lookup=build_slide_mpp_lookup(results_dir),
         overwrite=overwrite,
+        compression=ncomp_compression,
+        output_format=ncomp_format,
     )
 
     if failed:

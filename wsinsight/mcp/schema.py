@@ -29,6 +29,7 @@ EXPERIMENTAL_COMMANDS: frozenset[str] = frozenset(
         "niche-profile",
         "agg",
         "import",
+        "icpp",
     }
 )
 
@@ -37,7 +38,18 @@ EXPERIMENTAL_COMMANDS: frozenset[str] = frozenset(
 # the agent polls job_status / job_logs / cancel_job). All other stable
 # commands run synchronously.
 LONG_RUNNING_COMMANDS: frozenset[str] = frozenset(
-    {"run", "patch", "infer", "ncomp", "hplot", "ecomp", "tcomp", "niche", "agg"}
+    {
+        "run",
+        "patch",
+        "infer",
+        "ncomp",
+        "hplot",
+        "icpp",
+        "ecomp",
+        "tcomp",
+        "niche",
+        "agg",
+    }
 )
 
 _KIND_TO_JSON_TYPE: dict[str, str] = {

@@ -126,6 +126,10 @@ dependencies = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
+factors = [
+  "mcxae>=0.2.1",
+  "matplotlib>=3.6",
+]
 docs = [
   "sphinx",
   "pydata-sphinx-theme",

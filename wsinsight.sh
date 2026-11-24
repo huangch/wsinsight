@@ -64,7 +64,7 @@ SCRIPT_DATA_DIR="${WSINSIGHT_DATA_DIR:-}"
 # of truth; this list is a static fallback for offline / broken-shell scenarios.
 _WS_BUILTIN_CMDS=(
     run patch infer reg ncomp export
-    hplot hplot-finalize ecomp tcomp
+    hplot hplot-finalize icpp ecomp tcomp
     niche niche-profile agg import
 )
 
@@ -172,7 +172,7 @@ except Exception:
 
 _is_wsinsight_cmd() {
     local needle="$1" cmd
-    for cmd in "${WS_CMDS[@]}"; do
+    for cmd in "${WS_CMDS[@]}" "${_WS_BUILTIN_CMDS[@]}"; do
         [[ "$cmd" == "$needle" ]] && return 0
     done
     return 1
@@ -390,6 +390,7 @@ build_docker_command() {
     parts+=(--shm-size=32g --init)
     [[ -n "${HOST_UID:-}"   ]] && parts+=(-e HOST_UID)
     [[ -n "${HOST_GID:-}"   ]] && parts+=(-e HOST_GID)
+    [[ -n "${WSINSIGHT_EXPERIMENTAL:-}" ]] && parts+=(-e WSINSIGHT_EXPERIMENTAL)
     [[ -n "$SCRIPT_TMPDIR"  ]] && parts+=(-e TMPDIR="$SCRIPT_TMPDIR")
     parts+=(-v "$data_dir":/workspace -v "$HF_CACHE_VOLUME":/app/hf-cache)
     parts+=("$IMAGE_ID")
@@ -493,6 +494,7 @@ main() {
             docker_args+=( --shm-size=32g --init )
             [[ -n "${HOST_UID:-}"  ]] && docker_args+=( -e HOST_UID )
             [[ -n "${HOST_GID:-}"  ]] && docker_args+=( -e HOST_GID )
+            [[ -n "${WSINSIGHT_EXPERIMENTAL:-}" ]] && docker_args+=( -e WSINSIGHT_EXPERIMENTAL )
             [[ -n "$SCRIPT_TMPDIR" ]] && docker_args+=( -e TMPDIR="$SCRIPT_TMPDIR" )
             docker_args+=( -v "$DATA_DIR":/workspace -v "$HF_CACHE_VOLUME":/app/hf-cache )
             docker_args+=( "$IMAGE_ID" )

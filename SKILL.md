@@ -376,8 +376,8 @@ See §5.1 for how to find that path and why `-m` fails without network access.
 | `--qupath`                      | flag      | Build a QuPath project containing the inference results.                                     |
 | `--region-inference-dir / -r`   | path/URI  | Prior region (patch-based) results dir; adds `region_prob_*` columns to per-cell outputs.    |
 | `--qupath-measurement-detection-dir` | path | Per-slide QuPath TSV detection-measurement exports → pseudo-model.                          |
-| `--qupath-geojson-detection-dir`| path      | QuPath GeoJSON detections → pseudo-model.                                                    |
-| `--qupath-geojson-annotation-dir`| path     | QuPath GeoJSON annotations seed region labels.                                               |
+| `--qupath-geojson-detection-dir`| path      | QuPath GeoJSON detections → pseudo-model; `<slide-stem>.geojson`, full-resolution pixels, top-left origin. |
+| `--qupath-geojson-annotation-dir`| path     | Annotation GeoJSON labels patches by center; different-class overlaps fail.                 |
 | `--qupath-detection-patch-size` | int       | Pseudo-model patch size for detections (default 56).                                         |
 | `--qupath-annotation-patch-size`| int       | Pseudo-model patch size for annotations (default 224).                                       |
 | `--qupath-spacing-um-px`        | float     | Pseudo-model spacing (default 0.5).                                                          |
@@ -409,6 +409,12 @@ See §5.1 for how to find that path and why `-m` fails without network access.
 | `--agg-r`                       | float     | Minimum ingredient-type fraction for membership (default 0.5).                               |
 | `--agg-min-size`                | int       | Drop aggregates with fewer than this many cells (default 10).                                |
 | `--overwrite`                   | flag      | Recompute existing outputs across every stage.                                               |
+
+GeoJSON pairing uses the slide basename (`<slide-stem>.geojson`). Optional per-feature
+`image_uri` and `image_name` declarations are checked against the paired slide; inference
+metadata records the pairing rule, source URI and SHA-256, validated declaration count,
+slide dimensions, pixel spacing, classes, review-status declarations, and coordinate system.
+`review_status` is source metadata, not an independent verification of human review.
 
 Every option in the table above is stable and safe to emit.
 

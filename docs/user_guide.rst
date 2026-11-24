@@ -48,13 +48,13 @@ WSInsight provides a CLI. Use :code:`--help` to explore available options:
    wsinsight --help
    wsinsight run --help
 
-The CLI exposes seven stable subcommands by default and eight additional
+The CLI exposes seven stable subcommands by default and nine additional
 experimental subcommands that are gated by ``WSINSIGHT_EXPERIMENTAL=1`` (see
 :ref:`Command reference <cli>` for the full schema).
 
 .. note::
 
-   **Experimental commands.** ``hplot``, ``hplot-finalize``, ``ecomp``,
+   **Experimental commands.** ``hplot``, ``hplot-finalize``, ``icpp``, ``ecomp``,
    ``tcomp``, ``niche``, ``niche-profile``, ``agg``, and ``import`` (together with their
    ``hplot-outputs.csv`` /
    ``ecomp-outputs-csv/`` / ``tcomp-outputs-csv/`` /
@@ -108,6 +108,8 @@ Command                       Purpose
                               outputs.
 ``wsinsight hplot-finalize``  Aggregate per-slide H-plot intermediates into a cohort-level
                               summary.
+``wsinsight icpp``            Infer KDE-guided paths from target cells outside an H-Plot
+                              base region, with cell-type profiles along each path.
 ``wsinsight ecomp``           Edge-level composition analysis on Delaunay edges (line graph).
 ``wsinsight tcomp``           Triad-level composition analysis on Delaunay triangles
                               (dual graph) with per-triad geometry (area, perimeter,
@@ -279,7 +281,32 @@ WSInsight can both consume and generate QuPath-compatible assets:
    annotations created in QuPath. Override the pseudo-model settings via
    ``--qupath-detection-patch-size``, ``--qupath-annotation-patch-size``, and
    ``--qupath-spacing-um-px``. Pass ``--qupath-name-as-class`` if you prefer QuPath's
-   annotation names over its Classification column.
+   annotation names over its Classification column. QuPath GeoJSON shape coordinates
+   are interpreted as full-resolution image pixels with origin at the top-left; they
+   are not divided by pixel spacing or treated as geographic coordinates. With
+   ``--qupath-geojson-annotation-dir``, a patch receives the label of the annotation
+   covering its center; patches covered by different class labels are rejected.
+   Classification values may be strings or objects with a ``name`` field, as in
+   GeoJSON written by WSInsight.
+   Each slide is paired with ``<slide-stem>.geojson`` from the input directory, and
+   annotation geometries are checked against the paired slide's pixel dimensions.
+   A feature may additionally declare ``image_uri`` or ``image_name``; if present,
+   it must identify the paired slide or inference fails instead of silently
+   associating annotations with the wrong image.
+   Inference metadata records the GeoJSON source URI and SHA-256, paired image URI,
+   dimensions and pixel spacing, role, class mapping, and coordinate convention.
+   A feature's optional ``review_status`` may be ``human_reviewed``,
+   ``model_generated``, or ``unreviewed``; omitted values are recorded as
+   ``unreviewed``. These labels are source declarations, not independently verified
+   facts. The source GeoJSON is read without rewriting producer-specific properties;
+   its URI and digest identify the complete input. Inputs must already use the paired
+   slide's pixel coordinate frame; WSInsight does not infer or apply registration
+   transforms. URI-backed inputs are read via WSInsight's filesystem abstraction.
+   Remote workers need the corresponding provider and credentials to access remote
+   annotation URIs; local master paths must not be assumed to exist on workers.
+   Use an immutable object URI/version for remote annotations. Materialized remote
+   files may be cached by URI, so editing an object in place under the same URI is
+   not a supported way to publish a new annotation revision.
 * Add ``--qupath`` to ``wsinsight run`` (or ``infer``) to build a QuPath project that
    links the generated layers to the original WSIs.
 * ``--geojson`` and ``--omecsv`` control whether spatial outputs are emitted in those

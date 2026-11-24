@@ -11,6 +11,7 @@ from __future__ import annotations
 import gc
 import logging
 import os
+from typing import Any
 from typing import List
 
 import geopandas as gpd
@@ -32,6 +33,12 @@ from .. import errors
 from ..cancel import critical_section
 from ..cancel import is_cancelled
 from ..cancel import raise_if_cancelled
+from ..geojson import geojson_file_sha256
+from ..geojson import labeled_patches_for_annotations
+from ..geojson import normalized_geojson_class_name
+from ..geojson import normalized_geojson_review_status
+from ..geojson import qupath_geojson_patch_coordinates
+from ..geojson import validate_geojson_image_association
 from ..insightlib.region_registration import register_objects_to_regions
 
 # from ..wsi import get_avg_mpp
@@ -292,6 +299,7 @@ def run_inference(
     overwrite: bool = False,
     region_overwrite: bool = False,
     pin_memory: bool = True,
+    geojson_provenance: list[dict[str, Any]] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Run batched model inference on precomputed patches and emit CSV outputs.
 
@@ -492,7 +500,15 @@ def run_inference(
 
             slide_csv_name = wsi_path.with_suffix(".csv").name
             slide_csv = model_output_dir / slide_csv_name
-            if not overwrite and slide_csv.exists():
+            has_external_pseudo_inputs = any(
+                path is not None
+                for path in (
+                    qupath_measurement_detection_dir,
+                    qupath_geojson_detection_dir,
+                    qupath_geojson_annotation_dir,
+                )
+            )
+            if not overwrite and slide_csv.exists() and not has_external_pseudo_inputs:
                 print("Output CSV exists... skipping (use --overwrite to regenerate).")
                 print(slide_csv)
                 pbar.update(1)
@@ -692,9 +708,6 @@ def run_inference(
                 and qupath_geojson_detection_dir is not None
                 and qupath_geojson_annotation_dir is None
             ):
-                patch_size = model_info.config.patch_size_pixels
-                half_patch_size = round(patch_size / 2)
-
                 slide_geojson_name = wsi_path.with_suffix(".geojson").name
                 slide_geojson = qupath_geojson_detection_dir / slide_geojson_name
 
@@ -702,12 +715,71 @@ def run_inference(
                     failed_inference.append(wsi_path.stem)
                     continue
 
-                gdf = gpd.read_file(slide_geojson)
+                gdf = gpd.read_file(slide_geojson.materialize())
+                association_declarations = validate_geojson_image_association(
+                    gdf.to_dict("records"), image_uri=str(wsi_path)
+                )
                 gdf.set_crs(None, allow_override=True)
+                class_property = "name" if qupath_name_as_class else "classification"
+                missing_properties = [
+                    name
+                    for name in ("objectType", class_property)
+                    if name not in gdf.columns
+                ]
+                if missing_properties:
+                    raise ValueError(
+                        f"GeoJSON file {slide_geojson} is missing required "
+                        f"property(s): {', '.join(missing_properties)}"
+                    )
                 # Keep only detection/cell objects so coords, labels and N stay aligned.
                 gdf = gdf[
                     (gdf["objectType"] == "detection") | (gdf["objectType"] == "cell")
                 ].reset_index(drop=True)
+                class_labels = [
+                    normalized_geojson_class_name(
+                        label,
+                        feature_index=index,
+                        property_name=class_property,
+                    )
+                    for index, label in enumerate(gdf[class_property].tolist())
+                ]
+                review_statuses = (
+                    [
+                        normalized_geojson_review_status(value, feature_index=index)
+                        for index, value in enumerate(gdf["review_status"].tolist())
+                    ]
+                    if "review_status" in gdf.columns
+                    else ["unreviewed"] * len(gdf)
+                )
+                if geojson_provenance is not None:
+                    geojson_provenance.append(
+                        {
+                            "role": "detection",
+                            "source_uri": str(slide_geojson),
+                            "sha256": geojson_file_sha256(slide_geojson),
+                            "image_uri": str(wsi_path),
+                            "pairing": {
+                                "method": "slide_basename_geojson_filename",
+                                "validated_feature_image_declarations": association_declarations,
+                            },
+                            "image_dimensions_px": [
+                                int(slide_width),
+                                int(slide_height),
+                            ],
+                            "pixel_spacing_um_px": float(mpp),
+                            "feature_count": len(gdf),
+                            "class_property": class_property,
+                            "class_mapping": {
+                                name: index
+                                for index, name in enumerate(
+                                    model_info.config.class_names
+                                )
+                            },
+                            "feature_classes": class_labels,
+                            "feature_review_statuses": review_statuses,
+                            "coordinate_system": "full-resolution pixels; origin top-left",
+                        }
+                    )
                 # model_info.config.class_names = \
                 #     gdf.name.str.strip().str.replace(" ", "_", regex=False).str.lower().unique().tolist() \
                 #     if qupath_name_as_class else \
@@ -721,31 +793,27 @@ def run_inference(
                 # constants
                 width = model_info.config.patch_size_pixels
                 height = model_info.config.patch_size_pixels
-                half_patch_size = round(model_info.config.patch_size_pixels / 2)
 
-                x = (gdf.geometry.centroid.x / mpp) - half_patch_size
-                y = (gdf.geometry.centroid.y / mpp) - half_patch_size
-
-                x = x.to_numpy().round().astype(np.int32)
-                y = y.to_numpy().round().astype(np.int32)
+                xy = qupath_geojson_patch_coordinates(
+                    gdf.geometry,
+                    model_info.config.patch_size_pixels,
+                    slide_width=slide_width,
+                    slide_height=slide_height,
+                )
 
                 # shape: (N, 4)
                 coords = np.column_stack(
-                    [x, y, np.full_like(x, width), np.full_like(y, height)]
+                    [
+                        xy[:, 0],
+                        xy[:, 1],
+                        np.full(len(xy), width, dtype=np.int32),
+                        np.full(len(xy), height, dtype=np.int32),
+                    ]
                 )
                 slide_coords = [row[np.newaxis, :] for row in coords]
 
-                indexer = (
-                    pd.Index(model_info.config.class_names).get_indexer(
-                        gdf["name"].str.strip().str.replace(" ", "_").str.lower()
-                    )
-                    if qupath_name_as_class
-                    else pd.Index(model_info.config.class_names).get_indexer(
-                        gdf["classification"]
-                        .str.strip()
-                        .str.replace(" ", "_")
-                        .str.lower()
-                    )
+                indexer = pd.Index(model_info.config.class_names).get_indexer(
+                    class_labels
                 )
 
                 N = len(gdf)
@@ -762,9 +830,6 @@ def run_inference(
                 slide_superior_structure = None
 
             elif not object_based and qupath_geojson_annotation_dir:
-                patch_size = model_info.config.patch_size_pixels
-                half_patch_size = round(patch_size / 2)
-
                 slide_geojson_name = wsi_path.with_suffix(".geojson").name
                 slide_geojson = qupath_geojson_annotation_dir / slide_geojson_name
 
@@ -773,17 +838,73 @@ def run_inference(
                     pbar.update(1)
                     continue
 
-                # TODO: annotation-guided inference is not yet implemented.
-                # When the annotation GeoJSON exists, inference results should be
-                # filtered to patches that intersect the annotated regions.
-                # For now we record the slide as failed so it is not silently skipped.
-                logger.warning(
-                    f"Annotation-guided inference is not implemented; "
-                    f"skipping slide {wsi_path.stem}"
+                gdf = gpd.read_file(slide_geojson.materialize())
+                association_declarations = validate_geojson_image_association(
+                    gdf.to_dict("records"), image_uri=str(wsi_path)
                 )
-                failed_inference.append(wsi_path.stem)
-                pbar.update(1)
-                continue
+                class_property = "name" if qupath_name_as_class else "classification"
+                if class_property not in gdf.columns:
+                    raise ValueError(
+                        f"GeoJSON file {slide_geojson} is missing the "
+                        f"{class_property!r} class property"
+                    )
+                class_labels = [
+                    normalized_geojson_class_name(
+                        label,
+                        feature_index=index,
+                        property_name=class_property,
+                    )
+                    for index, label in enumerate(gdf[class_property].tolist())
+                ]
+                review_statuses = (
+                    [
+                        normalized_geojson_review_status(value, feature_index=index)
+                        for index, value in enumerate(gdf["review_status"].tolist())
+                    ]
+                    if "review_status" in gdf.columns
+                    else ["unreviewed"] * len(gdf)
+                )
+                if geojson_provenance is not None:
+                    geojson_provenance.append(
+                        {
+                            "role": "annotation",
+                            "source_uri": str(slide_geojson),
+                            "sha256": geojson_file_sha256(slide_geojson),
+                            "image_uri": str(wsi_path),
+                            "pairing": {
+                                "method": "slide_basename_geojson_filename",
+                                "validated_feature_image_declarations": association_declarations,
+                            },
+                            "image_dimensions_px": [
+                                int(slide_width),
+                                int(slide_height),
+                            ],
+                            "pixel_spacing_um_px": float(mpp),
+                            "feature_count": len(gdf),
+                            "class_property": class_property,
+                            "class_mapping": {
+                                name: index
+                                for index, name in enumerate(
+                                    model_info.config.class_names
+                                )
+                            },
+                            "feature_classes": class_labels,
+                            "feature_review_statuses": review_statuses,
+                            "coordinate_system": "full-resolution pixels; origin top-left",
+                        }
+                    )
+                annotation_coords, annotation_probs = labeled_patches_for_annotations(
+                    list(gdf.geometry),
+                    class_labels,
+                    dset.patches,
+                    model_info.config.class_names,
+                    property_name=class_property,
+                    slide_width=slide_width,
+                    slide_height=slide_height,
+                )
+                slide_coords = [annotation_coords]
+                slide_probs = [annotation_probs]
+                slide_superior_structure = None
 
             elif object_based and object_detection == "end2end":
                 _oom_skip = False

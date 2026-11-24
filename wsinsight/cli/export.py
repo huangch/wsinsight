@@ -8,6 +8,7 @@ import click
 
 from ..export_helpers import build_export_csvs
 from ..export_helpers import parse_include_sources
+from ..insightlib.comp_io import is_comp_table
 from ..uri_path import URIPath
 from ..uri_path import URIPathType
 from ._meta import write_runtime_metadata
@@ -354,8 +355,14 @@ def _export_simplex(
     because they have different geometry (lines/triangles) than cells (boxes).
     For now, the raw CSVs in the source directory can be consumed directly.
     """
-    source_path = results_dir / source_dir
-    if not source_path.exists():
+    # ecomp/tcomp may also have been written with --format h5ad.
+    source_paths = [results_dir / source_dir]
+    if source_dir.endswith("-outputs-csv"):
+        source_paths.append(
+            results_dir / source_dir.replace("-outputs-csv", "-outputs-h5ad")
+        )
+    source_paths = [p for p in source_paths if p.exists()]
+    if not source_paths:
         click.secho(
             f"  ⚠ {source_dir}/ not found — skipping {label} export.", fg="yellow"
         )
@@ -363,8 +370,9 @@ def _export_simplex(
 
     csvs = [
         _to_local_path(p)
+        for source_path in source_paths
         for p in source_path.iterdir(files_only=True)
-        if p.suffix == ".csv"
+        if is_comp_table(p)
     ]
     if not csvs:
         click.secho(

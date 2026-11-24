@@ -31,6 +31,45 @@ WSInsight is a whole-slide pathology toolkit for giga-pixel H&E images. It start
 - [Latest user and API guides](https://wsinsight.readthedocs.io)
 - [Change history and issue reporting](https://github.com/huangch/wsinsight)
 
+### Exploratory automatic common/exclusive factor analysis
+
+An optional analysis module uses MCXAE
+to learn latent factors from the existing cell CSVs, without rerunning inference.
+Install the local MCXAE package and plotting dependency in your analysis environment.
+Replace the example paths with your local checkout, input, and output paths.
+
+```bash
+pip install -e /path/to/mcxae
+pip install matplotlib
+python -m wsinsight.factors \
+  --input-dir /path/to/model-outputs-csv \
+  --output-dir /path/to/mcxae-factors
+```
+
+The output directory must be new or empty. The module reads `width`, `height` and
+`classification`; it summarizes width, height, box area and aspect ratio by cell
+type and slide (10th/50th/90th percentiles and standard deviation). Classes with
+fewer than `--min-cells 20` cells in a slide do not create an observation.
+Classification probabilities are **not** input features. At least ten slides,
+two classes, and five held-out slides per class are required.
+
+MCXAE's learned hard-concrete gates select the factor count within
+`--max-components 32` slots; `--epochs 300` and `--seed 42` are reproducible defaults,
+not validated optimal settings. Entire slides are held out (30%), and log1p
+standardisation is fitted only on training slides. No label is used at transform.
+Held-out characterization automatically counts **common**, **partially shared**,
+**class-enriched**, **uncertain**, and **inactive** factors. Strict single-class
+exclusivity is reported separately, never inferred from enrichment alone. A count
+of zero is valid; reaching the capacity ceiling is flagged in the summary.
+
+Outputs include class/factor prevalence, signed decoder-loading and held-out sample
+heatmaps (PNG), numerical CSVs, bootstrap/test evidence (NPZ), the model checkpoint,
+training preprocessing, source SHA-256 hashes and settings in `summary.json`.
+These are distribution heatmaps, **not spatial overlays**. This is exploratory
+pixel bounding-box morphology, not discovered clinical biomarkers: derived measures
+are correlated, resolution differences can confound results, labels are predictions,
+and slide-disjoint evaluation is not patient-disjoint without patient identifiers.
+
 ## Quick Start
 
 > **For all examples below**, prefer `./wsinsight.sh` over invoking the `wsinsight`
@@ -260,7 +299,7 @@ The editable install enables rapid iteration on CLI commands, model definitions,
 ## CLI Overview
 
 Stable commands are available by default.  Experimental commands (`hplot`,
-`hplot-finalize`, `niche`, `niche-profile`, `ecomp`, `tcomp`, `agg`, `import`) are hidden unless the
+`hplot-finalize`, `icpp`, `niche`, `niche-profile`, `ecomp`, `tcomp`, `agg`, `import`) are hidden unless the
 environment variable `WSINSIGHT_EXPERIMENTAL=1` is set; see
 [Experimental Features](#experimental-features) below.
 
@@ -327,7 +366,7 @@ in control of every result.
 ```text
 <results-dir>/
 ├── masks/
-│   └── <slide>.jpg                 Tissue segmentation masks (produced by patch / run)
+│   └── <slide>.jpg                 Tissue thumbnail with segmentation contours (not a binary mask)
 ├── patches/
 │   └── <slide>.h5                  HDF5 patch files (produced by patch / run)
 ├── model-outputs-csv/
@@ -342,6 +381,11 @@ in control of every result.
 │   ├── hplots/<slide>.csv          Per-layer H-plot curve (one row per layer)
 │   └── cells/<slide>.csv           Per-cell data with spatial annotations
 ├── hplot-outputs.csv               Aggregated H-plot curve (all slides)
+├── icpp-outputs-csv/
+│   ├── paths/<slide>.csv           Path fates, termination reasons, entry and lengths
+│   ├── nodes/<slide>.csv           Path coordinates and cumulative arc length in µm
+│   ├── profiles/<slide>.csv        Cell-type composition along each path
+│   └── metadata/<slide>.json       Input/settings and output checksums
 ├── ncomp-outputs-csv/
 │   └── <slide>.csv                 Per-cell (node-level) composition
 ├── ecomp-outputs-csv/
@@ -364,7 +408,7 @@ in control of every result.
 │   └── <slide>.ome.csv.gz          OME-CSV export (wsinsight export --omecsv)
 └── <command>_metadata_*.json       Per-command run log — every subcommand (run,
                                     patch, infer, export, reg, ncomp, ecomp,
-                                    tcomp, hplot, hplot-finalize, niche,
+                                    tcomp, hplot, hplot-finalize, icpp, niche,
                                     niche-profile, agg, import) writes one with the
                                     same {command, params, runtime, timestamp}
                                     schema; patch/infer also record the model.
@@ -384,7 +428,7 @@ Cached patch coordinates (and optionally images) produced by `patch` or `run`. O
  `/coords` → `patch_spacing_um_px` (attr)   | float64            | Microns-per-pixel used for coordinate calculation
  `/coords` → `tile_dim` (attr, optional)    | int32[2]           | Tiling dimensions `[width, height]` for end-to-end models
  `/images` (optional)                       | (N, H, W, 3) uint8 | RGB patch images (when `--cache-image-patches` is used)
- `/polygons/coords` (optional)              | (K, 2) float32     | Tissue polygon vertices (ragged array)
+ `/polygons/coords` (optional)              | (K, 2) float32     | Patch or detection polygon vertices (ragged array)
  `/polygons/offsets` (optional)             | (M+1,) int64       | Ragged array offsets: polygon *i* = `coords[offsets[i]:offsets[i+1]]`
  `/slide` → `slide_path` (attr, optional)   | utf-8 string       | Original WSI file path
  `/slide` → `slide_mpp` (attr, optional)    | float64            | Microns-per-pixel of the WSI
@@ -661,14 +705,69 @@ QuPath extension, etc.) can discover every command; only invocation is gated.
 ----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
  `wsinsight hplot`          | Standalone H-plot analysis on existing inference outputs. Requires cell-type-aware model outputs and both `--base-types` and `--target-types`. Computes layer-wise cell-type proportions from tumour boundary outward. Outputs under `hplot-outputs-csv/`.
  `wsinsight hplot-finalize` | Aggregate per-slide H-plot intermediates into a single `hplot-outputs.csv`. Use after running parallel `hplot` jobs that share the same `--results-dir`.
+ `wsinsight icpp`           | Infer KDE-guided paths from target cells outside an H-Plot base region, and record virtual-neighborhood composition along each path.
  `wsinsight ecomp`          | Edge-level composition analysis. For each Delaunay edge, builds the line graph, collects k-hop edge neighbors, and records the composition of edge types in the local neighborhood. Outputs per-edge CSVs under `ecomp-outputs-csv/`.
  `wsinsight tcomp`          | Triad-level composition analysis. For each Delaunay triangle, builds the dual graph (triads sharing ≥1 vertex), collects k-hop triad neighbors, and records the composition of triad types plus per-triad geometry (area, perimeter, regularity). Outputs per-triad CSVs under `tcomp-outputs-csv/`.
  `wsinsight niche`            | Niche analysis across a cohort of slides. Builds per-slide Delaunay cell graphs, trains a global Deep Graph Infomax (DGI) encoder, clusters the resulting embeddings, and writes per-cell niche labels plus annotation-level region merges under `niche-outputs-csv/`. Pass `--export-geojson` to also write GeoJSON files under `niche-outputs-geojson/`. Cross-slide analysis — cannot be parallelized across GPU shards.
  `wsinsight agg`            | Cell-type aggregate analysis on existing inference outputs. Detects connected, density-gated aggregates of a chosen cell-type set (`--types`, e.g. `t_cell,b_cell` → TLS) over the cached Delaunay graph, contracts them into a quotient graph, and writes namespaced outputs under the product label `--name`: an `object_<name>_prob_<name>` per-cell membership column (upserted into `model-outputs-csv/`), a per-aggregate sidecar under `agg-<name>-outputs-csv/`, and an `agg/<name>/` subgroup in `graphs/<slide>.h5`. The name is selectable in `hplot` via `--base-by aggregate` / `--target-by aggregate`.
 
 Experimental stages can also be invoked inline from `wsinsight run` via
-`--hplot` / `--niche` (when `WSINSIGHT_EXPERIMENTAL=1`).  `ecomp` / `tcomp` / `agg` are
+`--hplot` / `--niche` (when `WSINSIGHT_EXPERIMENTAL=1`).  `icpp` / `ecomp` / `tcomp` / `agg` are
 standalone only.
+
+### Inferred Cellular Path Profiling (ICPP)
+
+After inference and H-Plot, trace each target cell **outside** the H-Plot base
+region along the normalized gradient of the base-cell KDE, integrated with
+RK4. These paths are inferred from static cell locations; they are not observed
+cell movements. The H-Plot base region is a neighborhood-enrichment rule, not
+a pathologist-confirmed anatomical boundary.
+
+```bash
+export WSINSIGHT_EXPERIMENTAL=1
+./wsinsight.sh hplot -o results/ --base-types neoplastic --target-types inflammatory
+./wsinsight.sh icpp -o results/
+```
+
+Use the model's actual class names. ICPP reads H-Plot's per-cell base/target
+flags and the patch-stage microns-per-pixel, and reconstructs the Delaunay graph
+from the stored cell centers. `--k`, `--n`, `--r`, and
+`--max-neighbor-distance` **must match the preceding H-Plot run**; incompatible
+cell-layer results are rejected, but equal layers do not prove the parameters
+were identical. For example, if H-Plot used `--n 10 --r 0.2`, pass those same
+options to ICPP.
+
+Default KDE bandwidth, grid spacing, and RK4 step are 30, 5, and 5 µm.
+Tracing stops after 50 µm of arc length following first entry, at a maximum
+total length of 500 µm, or earlier on stagnation, a loop, invalid virtual
+neighborhood, or insufficient observation support. Support means that sampled
+points along a segment are within 40 µm of a detected cell; it is **not** a
+tissue mask and does not guarantee that the segment stays inside tissue.
+The numerical entry point is found by testing each integration step and
+bisecting the first outside-to-inside step; very narrow intervening regions
+may be missed.
+
+Profiles use a temporary Delaunay query node and the same H-Plot k-hop
+enrichment rule. They are sampled every 10 µm, anchored at entry when there
+is one; the final endpoint is also retained. `signed_boundary_arc_um` is
+positive before entry and negative after entry, and is blank when no entry
+was found. A value of −50 µm means 50 µm **along the path after entry**; it
+does not guarantee that the path remained in the base region. Invalid
+neighborhoods have blank proportions and an explicit failure reason.
+Class proportions use the highest-probability predicted cell type. In the
+outputs, `cell_index` is the zero-based row position in the H-Plot cells CSV;
+coordinates in µm use the same slide origin as its pixel coordinates.
+
+By default all eligible target cells are traced. `--max-origins N` optionally
+samples at most N starting cells **per slide before tracing**, using `--seed`;
+it is not a per-patient cap and does not guarantee N complete paths. Whole-slide
+tracing is single-process and can require substantial time, memory, and disk
+space; consider `--max-origins` for an initial pilot. For downstream mcXAE,
+separately select paths that cover every desired profile
+position with valid neighborhoods, group slides by patient as needed, and
+apply any per-patient sampling limit there. Existing outputs are reused only
+when input/settings and output checksums match; use `--overwrite` to replace
+different or incomplete outputs. ICPP does not run mcXAE itself.
 
 ### Simplicial composition hierarchy — `ncomp` / `ecomp` / `tcomp`
 
@@ -687,6 +786,15 @@ default edge filter, and the same 2-hop default neighborhood radius.  Only
 `tcomp` emits per-triad geometry (area µm², perimeter µm, regularity ∈ [0, 1]
 where 1.0 is equilateral).  Edges and triads are **not** merged into
 `export-csv/` (different primary keys).
+
+All three accept `--format csv|h5ad` and, for CSV only, `--compression none|gzip`
+(`--{ncomp,ecomp,tcomp}-format` / `-compression` in `run`). `gzip` writes
+`<cmd>-outputs-csv/<slide>.csv.gz`; `h5ad` writes `<cmd>-outputs-h5ad/<slide>.h5ad`, an
+AnnData with `X` = `neighborhood_<type>_prop`, `layers["counts"]` =
+`neighborhood_<type>_count`, `var_names` = cell types, all other columns in `obs`, and
+centroids in `obsm["spatial"]`. `--format h5ad --compression gzip` is rejected. `export`
+and `import` read any of these. Without `--overwrite`, an existing output of the chosen
+format (`.csv` or `.csv.gz` count as CSV) is kept.
 
 ### H-Plot parameters (`--hplot-*` options in `run` and `wsinsight hplot`)
 
@@ -712,6 +820,8 @@ where 1.0 is equilateral).  Edges and triads are **not** merged into
  `--max-edge` | `25.0`  | Maximum Delaunay edge length in µm
  `--k`        | `2`     | k-hop neighborhood radius (line graph)
  `--no-neighborhood` | off | Skip k-hop aggregation; one row per edge, no `neighborhood_*` columns (much faster)
+ `--format` | `csv` | `h5ad` writes `<cmd>-outputs-h5ad/<slide>.h5ad` (AnnData) instead of CSV
+ `--compression` | `none` | `gzip` writes `<slide>.csv.gz` instead of `<slide>.csv` (CSV only; lossless; ~5–7× smaller)
  `--overwrite`      | off     | Recompute existing per-slide outputs
 
 ### Triad Composition parameters (`--tcomp-*` options)
@@ -721,6 +831,8 @@ where 1.0 is equilateral).  Edges and triads are **not** merged into
  `--max-edge` | `25.0`  | Longest-edge threshold (µm); triads with any edge above this are pruned
  `--k`        | `2`     | k-hop neighborhood radius (dual graph)
  `--no-neighborhood` | off | Skip k-hop aggregation; one row per triad, no `neighborhood_*` columns (much faster)
+ `--format` | `csv` | `h5ad` writes `<cmd>-outputs-h5ad/<slide>.h5ad` (AnnData) instead of CSV
+ `--compression` | `none` | `gzip` writes `<slide>.csv.gz` instead of `<slide>.csv` (CSV only; lossless; ~5–7× smaller)
  `--overwrite`      | off     | Recompute existing per-slide outputs
 
 ### niche parameters (`--niche-*` options in `run` and `wsinsight niche`)
