@@ -665,7 +665,7 @@ def _select_kwargs(values: dict[str, Any], keys: tuple[str, ...]) -> dict[str, A
 )
 @click.option(
     "--hplot-max-neighbor-distance",
-    default=25.0,
+    default=26.0,
     type=click.FloatRange(min=0),
     help="A parameter of float value determining maximal distance (um) to a neighboring cell.",
 )
@@ -705,13 +705,13 @@ def _select_kwargs(values: dict[str, Any], keys: tuple[str, ...]) -> dict[str, A
 )
 @click.option(
     "--hplot-n",
-    default=8,
+    default=12,
     type=click.IntRange(min=0),
     help="The minimal neighborhood size for a cell to be computed for determining tumor regions.",
 )
 @click.option(
     "--hplot-r",
-    default=0.5,
+    default=0.59,
     type=click.FloatRange(min=0, max=1),
     help="The minimal ratio of tumor cells in the neighborhood of a cell, determining "
     "is this cell included in a tumor region.",
@@ -1293,14 +1293,14 @@ def run(
     patch_size_px: int = 0,
     spacing_um_px: float = 0.0,
     hplot: bool = False,
-    hplot_max_neighbor_distance: float = 25.0,
+    hplot_max_neighbor_distance: float = 26.0,
     hplot_base_types: List | None = None,
     hplot_target_types: List | None = None,
     hplot_base_by: str = "celltype",
     hplot_target_by: str = "celltype",
     hplot_k: int = 2,
-    hplot_n: int = 8,
-    hplot_r: float = 0.5,
+    hplot_n: int = 12,
+    hplot_r: float = 0.59,
     hplot_range_max: int | None = None,
     hplot_range_min: int | None = None,
     hplot_samples_with_valid_range_only: bool = False,

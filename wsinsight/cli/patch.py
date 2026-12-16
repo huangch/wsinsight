@@ -639,6 +639,7 @@ def patch(
     # Space holder for variable stain_normalization
     # if config is used, it may be assigned.
     object_detection = None
+    object_detection_options = None
 
     # Get weights object before running the patching script because we need to get the
     # necessary spacing and patch size.
@@ -667,6 +668,9 @@ def patch(
             _config_dict["object_detection"]["normalization_pmax"]
             if object_detection == "stardist"
             else None
+        )
+        object_detection_options = (
+            _config_dict["object_detection"] if object_detection else None
         )
         halo_size_px = (
             _config_dict["halo_size_pixels"]
@@ -713,6 +717,9 @@ def patch(
             _config_dict["object_detection"]["normalization_pmax"]
             if object_detection == "stardist"
             else None
+        )
+        object_detection_options = (
+            _config_dict["object_detection"] if object_detection else None
         )
         halo_size_px = (
             _config_dict["halo_size_pixels"]
@@ -1021,6 +1028,7 @@ def patch(
         object_detection=object_detection,
         stardist_normalization_pmin=stardist_normalization_pmin,
         stardist_normalization_pmax=stardist_normalization_pmax,
+        object_detection_options=object_detection_options,
         cache_image_patches=cache_image_patches,
         spacing_um_px=spacing_um_px or None,
         overwrite=overwrite,

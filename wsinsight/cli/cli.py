@@ -20,6 +20,7 @@ from .export import export
 from .hplot import hplot
 from .hplot import hplot_finalize_cmd
 from .icpp import icpp
+from .iedp import iedp
 from .infer import infer
 from .ncomp import ncomp
 from .niche import niche
@@ -48,6 +49,7 @@ _EXPERIMENTAL_COMMANDS = (
     "agg",
     "import",
     "icpp",
+    "iedp",
 )
 
 
@@ -107,6 +109,7 @@ cli.add_command(export)
 cli.add_command(hplot)
 cli.add_command(hplot_finalize_cmd)
 cli.add_command(icpp)
+cli.add_command(iedp)
 cli.add_command(reg)
 cli.add_command(ncomp)
 cli.add_command(ecomp)

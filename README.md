@@ -126,6 +126,124 @@ WSInsight adds cell-centric Vision Transformer and HoverNet variants that are no
 
 4. Review the outputs in `results-cellvit/model-outputs-*` and downstream GeoJSON artifacts just like the compatible workflow.
 
+### Model files
+
+This repository ships code and configuration, not model weights, with two
+exceptions. The StarDist `2D_versatile_he` weights are kept under
+`keras/` (`KERAS_HOME`), and Cellpose models (for example `cpsam`) are
+downloaded on first use. Every other model must be obtained by you:
+
+- **Hugging Face models** (CellViT, HoVer-Net, and others in
+  `zoo/wsinsight-zoo-registry.json`) download from their `hf_repo_id` and
+  `hf_revision`, or work offline from a local copy via `--zoo-model-dir`.
+- **HistoPLUS and CytoFormer** are license-gated. Obtain each checkpoint
+  under its upstream license, then run the exporters below to build a
+  WSInsight bundle. Converted bundles are not redistributed here.
+
+### Run HistoPLUS as a native model
+
+Export an authorized local [HistoPLUS](https://github.com/owkin/histoplus)
+checkpoint once, in an environment where the upstream source is importable
+(for example `PYTHONPATH=/path/to/histoplus`) together with the `timm`
+version it pins (1.0.8; newer `timm` passes arguments the upstream ViT
+rejects). `xformers` is optional: without it the exporter substitutes an
+equivalent pure-PyTorch SwiGLU, which loads the same weights. Use `20x` for
+the 0.5 µm/px checkpoint or `40x` for the 0.25 µm/px checkpoint; the selected
+variant must match the weights. The exporter writes the 15 HistoPLUS classes,
+784 px tiles, and Bioptimus normalization into `config.json`; do not reuse a
+CellViT/PanNuke config.
+
+```bash
+HF_HUB_OFFLINE=1 python -m wsinsight.modellib.histoplus_export \
+  --weights /path/to/histoplus_cellvit_segmentor_40x.pt \
+  --magnification 40x --output models/histoplus-40x
+```
+
+Run the resulting `config.json` and `torchscript_model.pt` bundle just like
+a local CellViT bundle. No HistoPLUS executable or Python package is needed
+at inference time:
+
+```bash
+HF_HUB_OFFLINE=1 wsinsight run --wsi-dir slides/ --results-dir results-histoplus-native/ \
+  --zoo-model-dir models/histoplus-40x --ncomp --export-geojson
+```
+
+WSInsight handles tiling, model execution, and stitching. Its instance
+postprocessing is not the upstream HistoPLUS CLI's, so the results need not
+match the upstream CLI exactly. GeoJSON export is optional and not used as
+input to this inference workflow: `--export-geojson` writes nuclear contours
+and classes to `export-geojson/<slide>.geojson` for QuPath, and
+WSInsight-Train's `--segmenter histoplus` can read those files. No checkpoint
+is bundled or downloaded by the exporter; consult the upstream license before
+using or sharing any checkpoint or exported bundle.
+
+### Classify detected nuclei with CytoFormer
+
+[CytoFormer](https://github.com/zhihuanglab/CytoFormer) classifies one
+nucleus at a time from a 56 µm crop resized to 224 px; it does not detect
+nuclei. WSInsight runs it as an object-based crop classifier: a detector
+(StarDist by default, or Cellpose) finds the nuclei, then WSInsight crops a
+56 µm patch centred on each one and runs the model. Export an authorized local
+checkpoint once per organ, in an environment with the upstream source and
+`timm` importable. `--model-dir` must contain `checkpoint.pth` and
+`organ_celltype_map.json`:
+
+```bash
+HF_HUB_OFFLINE=1 PYTHONPATH=/path/to/CytoFormer python -m wsinsight.modellib.cytoformer_export \
+  --model-dir /path/to/cytoformer-checkpoints --organ breast \
+  --output models/cytoformer-breast
+# or: --detector cellpose --cellpose-model /models/cellpose/cpsam
+```
+
+The bundle keeps only the selected organ's head, so its classes are that
+organ's cell types, matching upstream's organ-restricted prediction. Run it
+like any other bundle; no CytoFormer package is needed at inference time:
+
+```bash
+HF_HUB_OFFLINE=1 wsinsight run --wsi-dir slides/ --results-dir results-cytoformer/ \
+  --zoo-model-dir models/cytoformer-breast --export-geojson
+```
+
+Two minor differences from upstream's `crop_cells.py` remain. Crops past the
+slide edge are filled by the slide reader instead of white, and resizing uses
+torchvision rather than OpenCV `INTER_AREA`. The bundle is a ViT-giant
+(about 2.7 GB, fp32). No checkpoint is bundled or downloaded by the exporter;
+consult the upstream license before using or sharing any checkpoint or
+exported bundle.
+
+### Detect nuclei with Cellpose for a cell classifier
+
+Object-based crop classifiers (those whose `config.json` sets
+`"object_based": true` and an `object_detection` other than `end2end`) get
+their nuclei from a detector that WSInsight runs before patching. Besides
+`stardist`, the detector can be [Cellpose](https://github.com/MouseLand/cellpose):
+
+```json
+"object_detection": {
+  "name": "cellpose",
+  "model": "/models/cellpose/cpsam",
+  "diameter_um": null,
+  "flow_threshold": 0.4,
+  "cellprob_threshold": 0.0,
+  "batch_size": 8
+}
+```
+
+Cellpose runs on level-0 pixels inside the tissue mask, block by block
+(`block_size_px`, default 2048, with a `context_px` margin, default 64), and
+each nucleus is kept once by the block that contains its centroid. The
+classifier then sees one `patch_size_pixels` crop centred on every nucleus,
+and `--export-geojson` writes the Cellpose contours. `diameter_um` is
+converted to pixels with the slide's spacing; leave it `null` to let Cellpose
+estimate it. Install the extra with `pip install 'wsinsight[cellpose]'` and point
+`model` at a local checkpoint, because named models are downloaded on first
+use.
+
+StarDist works the same way. Its `object_detection` block may set `model_dir` to
+a local StarDist 2D folder (`config.json`, `thresholds.json`, `weights_best.h5`),
+which runs fully offline. Without it, `model` names a pretrained model
+(default `2D_versatile_he`) that is downloaded on first use.
+
 Available WSInsight model names:
 
 - `CellViT-256-x20`
@@ -299,7 +417,7 @@ The editable install enables rapid iteration on CLI commands, model definitions,
 ## CLI Overview
 
 Stable commands are available by default.  Experimental commands (`hplot`,
-`hplot-finalize`, `icpp`, `niche`, `niche-profile`, `ecomp`, `tcomp`, `agg`, `import`) are hidden unless the
+`hplot-finalize`, `icpp`, `iedp`, `niche`, `niche-profile`, `ecomp`, `tcomp`, `agg`, `import`) are hidden unless the
 environment variable `WSINSIGHT_EXPERIMENTAL=1` is set; see
 [Experimental Features](#experimental-features) below.
 
@@ -386,6 +504,15 @@ in control of every result.
 │   ├── nodes/<slide>.csv           Path coordinates and cumulative arc length in µm
 │   ├── profiles/<slide>.csv        Cell-type composition along each path
 │   └── metadata/<slide>.json       Input/settings and output checksums
+├── iedp-outputs-csv/
+│   ├── anchors/<slide>.csv         Border anchors with inside/outside target counts
+│   ├── null/<slide>.csv            Label-permutation null counts per anchor
+│   ├── profiles/<slide>.csv        Composition along each anchor's border profile
+│   ├── metadata/<slide>.json       Input/settings and output checksums
+│   ├── thresholds.json             Cohort thresholds (patient-weighted, bootstrap CIs)
+│   ├── anchor_labels.csv           Per-anchor local I/E/D scores and I/E/D/M/U labels
+│   ├── slide_summary.csv           Per-slide Global-IED scores and label fractions
+│   └── patient_summary.csv         Per-patient mean Global-IED scores and fractions
 ├── ncomp-outputs-csv/
 │   └── <slide>.csv                 Per-cell (node-level) composition
 ├── ecomp-outputs-csv/
@@ -408,8 +535,8 @@ in control of every result.
 │   └── <slide>.ome.csv.gz          OME-CSV export (wsinsight export --omecsv)
 └── <command>_metadata_*.json       Per-command run log — every subcommand (run,
                                     patch, infer, export, reg, ncomp, ecomp,
-                                    tcomp, hplot, hplot-finalize, icpp, niche,
-                                    niche-profile, agg, import) writes one with the
+                                    tcomp, hplot, hplot-finalize, icpp, iedp,
+                                    niche, niche-profile, agg, import) writes one with the
                                     same {command, params, runtime, timestamp}
                                     schema; patch/infer also record the model.
 ```
@@ -706,13 +833,14 @@ QuPath extension, etc.) can discover every command; only invocation is gated.
  `wsinsight hplot`          | Standalone H-plot analysis on existing inference outputs. Requires cell-type-aware model outputs and both `--base-types` and `--target-types`. Computes layer-wise cell-type proportions from tumour boundary outward. Outputs under `hplot-outputs-csv/`.
  `wsinsight hplot-finalize` | Aggregate per-slide H-plot intermediates into a single `hplot-outputs.csv`. Use after running parallel `hplot` jobs that share the same `--results-dir`.
  `wsinsight icpp`           | Infer KDE-guided paths from target cells outside an H-Plot base region, and record virtual-neighborhood composition along each path.
+ `wsinsight iedp`           | Label H-Plot border points as inflamed / excluded / desert from target-cell counts inside and outside the base region, with cohort thresholds from a label-permutation null.
  `wsinsight ecomp`          | Edge-level composition analysis. For each Delaunay edge, builds the line graph, collects k-hop edge neighbors, and records the composition of edge types in the local neighborhood. Outputs per-edge CSVs under `ecomp-outputs-csv/`.
  `wsinsight tcomp`          | Triad-level composition analysis. For each Delaunay triangle, builds the dual graph (triads sharing ≥1 vertex), collects k-hop triad neighbors, and records the composition of triad types plus per-triad geometry (area, perimeter, regularity). Outputs per-triad CSVs under `tcomp-outputs-csv/`.
  `wsinsight niche`            | Niche analysis across a cohort of slides. Builds per-slide Delaunay cell graphs, trains a global Deep Graph Infomax (DGI) encoder, clusters the resulting embeddings, and writes per-cell niche labels plus annotation-level region merges under `niche-outputs-csv/`. Pass `--export-geojson` to also write GeoJSON files under `niche-outputs-geojson/`. Cross-slide analysis — cannot be parallelized across GPU shards.
  `wsinsight agg`            | Cell-type aggregate analysis on existing inference outputs. Detects connected, density-gated aggregates of a chosen cell-type set (`--types`, e.g. `t_cell,b_cell` → TLS) over the cached Delaunay graph, contracts them into a quotient graph, and writes namespaced outputs under the product label `--name`: an `object_<name>_prob_<name>` per-cell membership column (upserted into `model-outputs-csv/`), a per-aggregate sidecar under `agg-<name>-outputs-csv/`, and an `agg/<name>/` subgroup in `graphs/<slide>.h5`. The name is selectable in `hplot` via `--base-by aggregate` / `--target-by aggregate`.
 
 Experimental stages can also be invoked inline from `wsinsight run` via
-`--hplot` / `--niche` (when `WSINSIGHT_EXPERIMENTAL=1`).  `icpp` / `ecomp` / `tcomp` / `agg` are
+`--hplot` / `--niche` (when `WSINSIGHT_EXPERIMENTAL=1`).  `icpp` / `iedp` / `ecomp` / `tcomp` / `agg` are
 standalone only.
 
 ### Inferred Cellular Path Profiling (ICPP)
@@ -768,6 +896,72 @@ position with valid neighborhoods, group slides by patient as needed, and
 apply any per-patient sampling limit there. Existing outputs are reused only
 when input/settings and output checksums match; use `--overwrite` to replace
 different or incomplete outputs. ICPP does not run mcXAE itself.
+
+### IED-Profiling (inflamed / excluded / desert)
+
+`iedp` reuses the ICP-Profiling path engine, but starts from the H-Plot border
+instead of target cells. Border cells (layer 0) are thinned to one anchor per
+`--anchor-spacing-um` grid cell (at most `--max-anchors` per slide). From each
+anchor the base-cell KDE is ascended into the base region to its density
+maximum (no length limit unless `--inside-um` is given) and descended
+out of it to a natural endpoint (no length limit unless `--outside-um` is
+given). With `--outside-coast-ratio r`, an outward path whose KDE gradient falls
+below `r` times its value at the anchor keeps its previous heading instead of
+stopping in flat stroma, until it has no cell within `--support-um`, leaves the
+image, reaches `--outside-um`, or meets another base-cell cluster ahead (off by
+default). Virtual H-Plot neighborhoods are sampled every
+`--profile-spacing-um`. Per side, the union of neighborhood cells gives the target
+count `k`, the non-base count `nb` and the total `n`.
+
+```bash
+export WSINSIGHT_EXPERIMENTAL=1
+./wsinsight.sh hplot -o results/ --base-types neoplastic --target-types inflammatory
+./wsinsight.sh iedp -o results/ --patient-map patients.csv
+```
+
+The H-Plot, ICPP and IEDP graph defaults (`--max-neighbor-distance 26`, `--k 2`,
+`--n 12`, `--r 0.59`) and the IEDP KDE bandwidth (10 µm) were selected by
+held-out tumour-border agreement on TIGER H&E ROIs. Earlier releases used 25 µm,
+`n 8`, `r 0.5` and a 30 µm IEDP bandwidth; pass those options to reproduce
+older results. ICPP keeps its 30 µm bandwidth.
+
+Each anchor gets local scores, with `p~ = (k + 0.5) / (n + 1)`:
+`I_score = p~(k_in, n_in)` (target / all cells inside),
+`E_score = p~_out / (p~_in + p~_out)` and `D_score = 1 - max(p~_in, p~_out)`
+(target / non-base cells). Labels, in order (IED rule v2): **U** if either side
+has fewer than `--min-cells` non-base cells; **I** if `I_score > tau_I`; **E**
+if `E_score > tau_E` and the outside is not target-scarce
+(`D_score <= tau_D`); **D** if `D_score > tau_D`; **M** otherwise.
+`tau_I` and `tau_E` are `--q-high` quantiles and `tau_D` the `--q-mid` quantile
+of a label-permutation null (`--n-permutations` per slide; all labels permuted
+within inside/outside for `tau_I`, target labels over all non-base cells for
+`tau_E`/`tau_D`) that uses only cell positions and labels, never outcomes.
+Every patient has equal weight; pass `--patient-map` (CSV with
+`slide_id,patient`) when a patient has several slides, otherwise each
+slide is its own patient. CIs come from a patient bootstrap (`--n-boot`). To
+apply thresholds from another cohort, pass `--thresholds thresholds.json`
+(keys `tau_I`, `tau_E`, `tau_D`).
+
+Each slide is summarised as **Global-IED** in `slide_summary.csv`:
+`global_I_score` and `global_D_score` are the mean local scores of determinate
+(non-U) anchors; `global_E_score` is the mean over determinate non-D anchors
+(empty if none), because without target cells on either side the smoothed E
+score carries no gradient; `global_{I,E,D,M}_label` is the fraction of
+determinate anchors with that label and `global_label` the most frequent label.
+`patient_summary.csv` averages these over each patient's slides with equal
+weight.
+
+Per-slide anchors, null counts and profiles are cached and reused under the
+same rules as ICPP (`--overwrite` to replace). The cohort stage (thresholds,
+labels, summaries) is recomputed on every run. `--k`, `--n`, `--r` and
+`--max-neighbor-distance` must match H-Plot; `--target-types` optionally
+replaces H-Plot's target classes. `--device cuda:N` runs tracing and the null
+on a GPU.
+
+**Caveat for H&E.** The excluded phenotype is defined by CD8 T cells. H&E
+classifiers pool lymphocytes (or all inflammatory nuclei), so on H&E E measures
+an inside/outside lymphocyte gradient, not CD8 exclusion; I and D are less
+affected. Prefer a CD8-resolved target class when one is available.
 
 ### Simplicial composition hierarchy — `ncomp` / `ecomp` / `tcomp`
 

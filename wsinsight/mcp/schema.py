@@ -30,6 +30,7 @@ EXPERIMENTAL_COMMANDS: frozenset[str] = frozenset(
         "agg",
         "import",
         "icpp",
+        "iedp",
     }
 )
 
@@ -45,6 +46,7 @@ LONG_RUNNING_COMMANDS: frozenset[str] = frozenset(
         "ncomp",
         "hplot",
         "icpp",
+        "iedp",
         "ecomp",
         "tcomp",
         "niche",

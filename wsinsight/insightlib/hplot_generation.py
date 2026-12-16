@@ -121,14 +121,18 @@ def _worker(
     predicted_labels = nodes_df[prob_columns].idxmax(axis=1) if prob_columns else None
     prob_prefix = "prob_"
 
-    # Build a case-insensitive lookup: lowered column name -> actual column name
-    _col_lower_to_actual = {c.lower(): c for c in prob_columns}
+    # Case-insensitive lookup that also treats spaces as underscores, since
+    # class names such as "Cancer cell" reach here normalized to "cancer_cell".
+    def _type_key(name: str) -> str:
+        return name.strip().replace(" ", "_").lower()
+
+    _col_lower_to_actual = {_type_key(c): c for c in prob_columns}
 
     def _resolve_types(type_list: Sequence[str]) -> set[str]:
         """Map user-supplied type names to actual column names, case-insensitively."""
         resolved = set()
         for t in type_list:
-            candidate = f"{prob_prefix}{t}".lower()
+            candidate = _type_key(f"{prob_prefix}{t}")
             actual = _col_lower_to_actual.get(candidate)
             if actual is not None:
                 resolved.add(actual)
@@ -463,10 +467,10 @@ def hplot_generation(
     results_dir: URIPath,
     base_type_list: Sequence[str] | None = None,
     target_type_list: Sequence[str] | None = None,
-    max_neighbor_distance_um: float = 25.0,
+    max_neighbor_distance_um: float = 26.0,
     hplot_k: int = 2,
-    hplot_N: int = 8,
-    hplot_R: float = 0.5,
+    hplot_N: int = 12,
+    hplot_R: float = 0.59,
     hplot_range_max: int | None = None,
     hplot_range_min: int | None = None,
     hplot_samples_with_valid_range_only: bool = False,

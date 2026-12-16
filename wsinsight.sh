@@ -64,7 +64,7 @@ SCRIPT_DATA_DIR="${WSINSIGHT_DATA_DIR:-}"
 # of truth; this list is a static fallback for offline / broken-shell scenarios.
 _WS_BUILTIN_CMDS=(
     run patch infer reg ncomp export
-    hplot hplot-finalize icpp ecomp tcomp
+    hplot hplot-finalize icpp iedp ecomp tcomp
     niche niche-profile agg import
 )
 

@@ -450,7 +450,7 @@
           "required": true
         },
         {
-          "default": 25.0,
+          "default": 26.0,
           "flags": [
             "--max-neighbor-distance"
           ],
@@ -544,7 +544,7 @@
           "required": false
         },
         {
-          "default": 8,
+          "default": 12,
           "flags": [
             "--n"
           ],
@@ -558,7 +558,7 @@
           "required": false
         },
         {
-          "default": 0.5,
+          "default": 0.59,
           "flags": [
             "--r"
           ],
@@ -698,7 +698,7 @@
           "required": true
         },
         {
-          "default": 25.0,
+          "default": 26.0,
           "flags": [
             "--max-neighbor-distance"
           ],
@@ -726,7 +726,7 @@
           "required": false
         },
         {
-          "default": 8,
+          "default": 12,
           "flags": [
             "--n"
           ],
@@ -740,7 +740,7 @@
           "required": false
         },
         {
-          "default": 0.5,
+          "default": 0.59,
           "flags": [
             "--r"
           ],
@@ -885,6 +885,383 @@
             "--overwrite"
           ],
           "help": "Recompute existing ICPP outputs.",
+          "is_flag": true,
+          "kind": "bool",
+          "multiple": false,
+          "name": "overwrite",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        }
+      ]
+    },
+    "iedp": {
+      "help": "Label H-Plot border points as inflamed, excluded or desert (IED-Profiling).\n\n    Run H-Plot first and supply the same graph/region settings.  Anchors on the\n    base-region border are traced into and out of the base region along the\n    base-cell density; target and non-base cells are counted on each side.\n    Each anchor gets local I/E/D scores and an I/E/D/M/U label;\n    each slide gets Global-IED scores (mean local scores) and labels (label\n    fractions).  Thresholds come from a label-permutation null pooled over all\n    slides, never from outcomes.  Excluded is defined by CD8 T cells: with an H&E lymphocyte\n    or inflammatory target, E measures a lymphocyte gradient, not CD8 exclusion.\n\n    \b\n    Outputs under iedp-outputs-csv/:\n      anchors/<slide>.csv    per-anchor side counts and path terminations\n      null/<slide>.csv       per-permutation target counts (null model)\n      profiles/<slide>.csv   neighborhood class counts along each path\n      metadata/<slide>.json  input/settings and output checksums\n      thresholds.json        tau_I, tau_E, tau_D (with bootstrap CIs)\n      anchor_labels.csv      local I/E/D_score and I/E/D/M/U label\n      slide_summary.csv      per-slide global_I/E/D_score, global_I/E/D/M_label\n                             (label fractions) and global_label (majority)\n      patient_summary.csv    the same, averaged over each patient's slides",
+      "name": "iedp",
+      "params": [
+        {
+          "default": null,
+          "flags": [
+            "-o",
+            "--results-dir"
+          ],
+          "help": "Results directory containing patch metadata and H-Plot cell outputs.",
+          "is_flag": false,
+          "kind": "string",
+          "multiple": false,
+          "name": "results_dir",
+          "nargs": 1,
+          "param_type": "option",
+          "required": true
+        },
+        {
+          "default": 26.0,
+          "flags": [
+            "--max-neighbor-distance"
+          ],
+          "help": "Maximum Delaunay edge length in \u00b5m; must match H-Plot.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "max_neighbor_distance",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 2,
+          "flags": [
+            "--k"
+          ],
+          "help": "Neighborhood hops; must match H-Plot.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "k",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 12,
+          "flags": [
+            "--n"
+          ],
+          "help": "Minimum number of neighborhood cells; must match H-Plot.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "n",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 0.59,
+          "flags": [
+            "--r"
+          ],
+          "help": "Minimum base-cell fraction; must match H-Plot.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "r",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--target-types"
+          ],
+          "help": "Cell types counted as immune targets (repeatable). Defaults to the H-Plot target types.",
+          "is_flag": false,
+          "kind": "string",
+          "multiple": true,
+          "name": "target_types",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 10.0,
+          "flags": [
+            "--bandwidth-um"
+          ],
+          "help": "Gaussian KDE bandwidth in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "bandwidth_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 5.0,
+          "flags": [
+            "--grid-spacing-um"
+          ],
+          "help": "KDE grid spacing in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "grid_spacing_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 5.0,
+          "flags": [
+            "--step-um"
+          ],
+          "help": "RK4 integration step in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "step_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 40.0,
+          "flags": [
+            "--support-um"
+          ],
+          "help": "Maximum distance from a path node to a detected cell, in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "support_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--inside-um"
+          ],
+          "help": "Maximum path length traced into the base region, in \u00b5m. By default paths are unlimited and end at the base-cell density maximum (or a loop).",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "inside_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--outside-um"
+          ],
+          "help": "Maximum path length traced out of the base region, in \u00b5m. By default paths are unlimited and stop at a natural endpoint (such as a density minimum, loop, or support boundary).",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "outside_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--outside-coast-ratio"
+          ],
+          "help": "Outward paths only: where the base-cell KDE gradient falls below this fraction of its value at the anchor, keep the previous heading instead of stopping, until a hard limit (no cells within --support-um, image edge, --outside-um) or another base-cell cluster ahead. Off by default.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "outside_coast_ratio",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 10.0,
+          "flags": [
+            "--profile-spacing-um"
+          ],
+          "help": "Spacing in \u00b5m of the neighborhood samples along each path.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "profile_spacing_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 25.0,
+          "flags": [
+            "--anchor-spacing-um"
+          ],
+          "help": "Border cells are thinned to one per grid cell of this size, in \u00b5m.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "anchor_spacing_um",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 500,
+          "flags": [
+            "--max-anchors"
+          ],
+          "help": "Maximum number of border anchors per slide.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "max_anchors",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 20,
+          "flags": [
+            "--n-permutations"
+          ],
+          "help": "Label permutations per slide for the null model.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "n_permutations",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 5,
+          "flags": [
+            "--min-cells"
+          ],
+          "help": "Minimum non-base cells on each side for an anchor to be labelled.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "min_cells",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 0.95,
+          "flags": [
+            "--q-high"
+          ],
+          "help": "Null quantile for tau_I and tau_E.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "q_high",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 0.5,
+          "flags": [
+            "--q-mid"
+          ],
+          "help": "Null quantile for tau_D.",
+          "is_flag": false,
+          "kind": "float",
+          "multiple": false,
+          "name": "q_mid",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": 200,
+          "flags": [
+            "--n-boot"
+          ],
+          "help": "Patient-bootstrap replicates for threshold confidence intervals.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "n_boot",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--patient-map"
+          ],
+          "help": "CSV with columns slide_id and patient. Thresholds weight patients equally; without a map every slide is its own patient.",
+          "is_flag": false,
+          "kind": "path",
+          "multiple": false,
+          "name": "patient_map",
+          "nargs": 1,
+          "param_type": "option",
+          "path_dir_okay": false,
+          "path_exists": true,
+          "path_file_okay": true,
+          "required": false
+        },
+        {
+          "default": null,
+          "flags": [
+            "--thresholds"
+          ],
+          "help": "JSON with tau_I, tau_E and tau_D (e.g. a previous thresholds.json) to apply instead of calibrating on this cohort.",
+          "is_flag": false,
+          "kind": "path",
+          "multiple": false,
+          "name": "thresholds",
+          "nargs": 1,
+          "param_type": "option",
+          "path_dir_okay": false,
+          "path_exists": true,
+          "path_file_okay": true,
+          "required": false
+        },
+        {
+          "default": 42,
+          "flags": [
+            "--seed"
+          ],
+          "help": "Random seed for anchor sampling, permutations and the bootstrap.",
+          "is_flag": false,
+          "kind": "int",
+          "multiple": false,
+          "name": "seed",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": "cpu",
+          "flags": [
+            "--device"
+          ],
+          "help": "Torch device for path tracing, e.g. cpu or cuda:0.",
+          "is_flag": false,
+          "kind": "string",
+          "multiple": false,
+          "name": "device",
+          "nargs": 1,
+          "param_type": "option",
+          "required": false
+        },
+        {
+          "default": false,
+          "flags": [
+            "--overwrite"
+          ],
+          "help": "Recompute existing per-slide IED-Profiling outputs.",
           "is_flag": true,
           "kind": "bool",
           "multiple": false,
@@ -2980,7 +3357,7 @@
           "required": false
         },
         {
-          "default": 25.0,
+          "default": 26.0,
           "flags": [
             "--hplot-max-neighbor-distance"
           ],
@@ -3074,7 +3451,7 @@
           "required": false
         },
         {
-          "default": 8,
+          "default": 12,
           "flags": [
             "--hplot-n"
           ],
@@ -3088,7 +3465,7 @@
           "required": false
         },
         {
-          "default": 0.5,
+          "default": 0.59,
           "flags": [
             "--hplot-r"
           ],
