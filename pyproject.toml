@@ -140,6 +140,10 @@ docs = [
 mcp = [
   "fastmcp>=4.0,<5",
 ]
+# Cellpose nucleus detection for object-based crop classifiers.
+cellpose = [
+  "cellpose>=4",
+]
 # Test runner + linters for the post-install smoke test in conda-setup.sh and
 # for editor / CI integrations. NOT installed by default; opt-in via
 # `pip install wsinsight[dev]` or `bash conda-setup.sh wsi -d`.

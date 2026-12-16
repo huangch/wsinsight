@@ -62,14 +62,14 @@ def _normalize_types(values: Iterable[object]) -> list[str]:
 
 
 def _read_prob_columns(csv_path: URIPath) -> set[str]:
-    """Read only the header of a model-output CSV and return its prob_* columns (lowercased, prefix stripped)."""
+    """Read only the header of a model-output CSV and return its prob_* columns, normalized like ``_normalize_types``."""
     try:
         with csv_path.open("r", encoding="utf-8") as fp:
             header_df = pd.read_csv(fp, nrows=0)
     except Exception:
         return set()
     return {
-        c.lower().removeprefix("prob_")
+        c.lower().removeprefix("prob_").replace(" ", "_")
         for c in header_df.columns
         if c.lower().startswith("prob_")
     }
@@ -117,7 +117,7 @@ def _validate_types(
 @click.option(
     "--max-neighbor-distance",
     "hplot_max_neighbor_distance",
-    default=25.0,
+    default=26.0,
     type=click.FloatRange(min=0),
     help="A parameter of float value determining maximal distance (um) to a neighboring cell.",
 )
@@ -163,14 +163,14 @@ def _validate_types(
 @click.option(
     "--n",
     "hplot_n",
-    default=8,
+    default=12,
     type=click.IntRange(min=0),
     help="The minimal neighborhood size for a cell to be computed for determining tumor regions.",
 )
 @click.option(
     "--r",
     "hplot_r",
-    default=0.5,
+    default=0.59,
     type=click.FloatRange(min=0, max=1),
     help="The minimal ratio of tumor cells in the neighborhood of a cell, determining is this cell included in a tumor region.",
 )
@@ -213,14 +213,14 @@ def _validate_types(
 def hplot(
     *,
     results_dir: URIPath,
-    hplot_max_neighbor_distance: float = 25.0,
+    hplot_max_neighbor_distance: float = 26.0,
     hplot_base_types: List | None = None,
     hplot_target_types: List | None = None,
     base_by: str = "celltype",
     target_by: str = "celltype",
     hplot_k: int = 2,
-    hplot_n: int = 8,
-    hplot_r: float = 0.5,
+    hplot_n: int = 12,
+    hplot_r: float = 0.59,
     hplot_range_max: int | None = None,
     hplot_range_min: int | None = None,
     hplot_samples_with_valid_range_only: bool = False,

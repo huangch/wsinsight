@@ -38,10 +38,10 @@ _ALGORITHM = "base-kde-rk4-virtual-hplot-v2"
 
 @dataclass(frozen=True)
 class IcppSettings:
-    max_neighbor_distance_um: float = 25.0
+    max_neighbor_distance_um: float = 26.0
     k: int = 2
-    n: int = 8
-    r: float = 0.5
+    n: int = 12
+    r: float = 0.59
     bandwidth_um: float = 30.0
     grid_spacing_um: float = 5.0
     step_um: float = 5.0

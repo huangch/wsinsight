@@ -27,6 +27,7 @@ from ..uri_path import URIPath
 from ..wsi import _validate_wsi_directory
 from ..wsi import get_avg_mpp
 from ..wsi import get_wsi_cls
+from .detect import detect_cellpose
 from .io import draw_contours_on_thumbnail
 from .io import extract_patches_from_slide
 from .io import save_hdf5
@@ -34,6 +35,23 @@ from .patch import get_multipolygon_from_binary_arr
 from .patch import get_object_coordinates_within_polygon
 from .patch import get_patch_coordinates_within_polygon
 from .segment import segment_tissue
+
+
+def _load_stardist_model(options: dict) -> StarDist2D:
+    """Load the StarDist model named by the bundle's ``object_detection`` block.
+
+    ``model_dir`` points to a local StarDist model folder (config.json and
+    weights) and works fully offline. Otherwise ``model`` names a pretrained
+    model, downloaded on first use; it defaults to ``2D_versatile_he``.
+    """
+    model_dir = options.get("model_dir")
+    if model_dir:
+        model_dir = os.path.abspath(model_dir)
+        return StarDist2D(
+            None, name=os.path.basename(model_dir), basedir=os.path.dirname(model_dir)
+        )
+    return StarDist2D.from_pretrained(options.get("model", "2D_versatile_he"))
+
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 
@@ -70,6 +88,7 @@ def segment_and_patch_one_slide(
     object_detection: str | None = None,
     stardist_normalization_pmin: float = 1.0,
     stardist_normalization_pmax: float = 99.8,
+    object_detection_options: dict | None = None,
     cache_image_patches: bool = False,
     spacing_um_px: float | None = None,
     overwrite: bool = False,
@@ -329,6 +348,22 @@ def segment_and_patch_one_slide(
         and qupath_measurement_detection_dir is None
         and qupath_geojson_detection_dir is None
         and qupath_geojson_annotation_dir is None
+        and object_detection == "cellpose"
+    ):
+        object_centroids_arr, polygons = detect_cellpose(
+            slide,
+            tissue=polygon,
+            mpp=mpp,
+            options=object_detection_options or {},
+        )
+        coords = object_centroids_arr - int(round(patch_size / 2))
+        tile_dim = None
+
+    elif (
+        object_based
+        and qupath_measurement_detection_dir is None
+        and qupath_geojson_detection_dir is None
+        and qupath_geojson_annotation_dir is None
         and object_detection != "end2end"
     ):
         img = imread(slide_path)
@@ -339,7 +374,7 @@ def segment_and_patch_one_slide(
             axis=(0, 1),
         )
 
-        model = StarDist2D.from_pretrained("2D_versatile_he")
+        model = _load_stardist_model(object_detection_options or {})
         _, polys = model.predict_instances_big(
             img,
             axes="YXC",
@@ -493,6 +528,7 @@ def segment_and_patch_directory_of_slides(
     object_detection: str | None = None,
     stardist_normalization_pmin: float = 1.0,
     stardist_normalization_pmax: float = 99.8,
+    object_detection_options: dict | None = None,
     cache_image_patches: bool = False,
     spacing_um_px: float | None = None,
     overwrite: bool = False,
@@ -536,6 +572,7 @@ def segment_and_patch_directory_of_slides(
                     object_detection=object_detection,
                     stardist_normalization_pmin=stardist_normalization_pmin,
                     stardist_normalization_pmax=stardist_normalization_pmax,
+                    object_detection_options=object_detection_options,
                     cache_image_patches=cache_image_patches,
                     spacing_um_px=spacing_um_px,
                     overwrite=overwrite,

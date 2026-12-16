@@ -28,7 +28,7 @@ _STORAGE_KWARGS = default_storage_kwargs()
 )
 @click.option(
     "--max-neighbor-distance",
-    default=25.0,
+    default=26.0,
     type=click.FloatRange(min=0, min_open=True),
     show_default=True,
     help="Maximum Delaunay edge length in µm; must match H-Plot.",
@@ -42,14 +42,14 @@ _STORAGE_KWARGS = default_storage_kwargs()
 )
 @click.option(
     "--n",
-    default=8,
+    default=12,
     type=click.IntRange(min=1),
     show_default=True,
     help="Minimum number of neighborhood cells; must match H-Plot.",
 )
 @click.option(
     "--r",
-    default=0.5,
+    default=0.59,
     type=click.FloatRange(min=0, max=1),
     show_default=True,
     help="Minimum base-cell fraction; must match H-Plot.",

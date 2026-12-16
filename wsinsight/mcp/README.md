@@ -35,7 +35,7 @@ wsinsight-mcp --http 127.0.0.1:8765
 # Cap concurrency (defaults to the number of visible GPUs)
 wsinsight-mcp --max-concurrent 1
 
-# Expose experimental tools (including hplot, icpp, ecomp, tcomp, niche)
+# Expose experimental tools (including hplot, icpp, iedp, ecomp, tcomp, niche)
 WSINSIGHT_EXPERIMENTAL=1 wsinsight-mcp --experimental
 ```
 

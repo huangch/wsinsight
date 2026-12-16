@@ -125,6 +125,9 @@ _harden_tqdm_against_resize()
 # in either case.
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")  # 3 = ERROR only
 os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+# StarDist runs TF in the same process as PyTorch inference; without memory
+# growth TF reserves nearly all GPU memory and the classifier then OOMs.
+os.environ.setdefault("TF_FORCE_GPU_ALLOW_GROWTH", "true")
 
 try:
     from ._version import __version__

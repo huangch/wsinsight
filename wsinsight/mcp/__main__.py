@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--experimental",
         action="store_true",
-        help="Expose experimental subcommands (including hplot, icpp, ecomp, tcomp, and niche).",
+        help="Expose experimental subcommands (including hplot, icpp, iedp, ecomp, tcomp, and niche).",
     )
     parser.add_argument(
         "--log-level",
