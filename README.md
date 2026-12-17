@@ -130,8 +130,11 @@ WSInsight adds cell-centric Vision Transformer and HoverNet variants that are no
 
 This repository ships code and configuration, not model weights, with two
 exceptions. The StarDist `2D_versatile_he` weights are kept under
-`keras/` (`KERAS_HOME`), and Cellpose models (for example `cpsam`) are
-downloaded on first use. Every other model must be obtained by you:
+`keras/` (`KERAS_HOME`). Cellpose models are not bundled: the default
+`cpsam_v2` (and other named models) is downloaded by Cellpose on first use
+into `~/.cellpose/models`. For offline or firewalled machines, place the file
+there, set `CELLPOSE_LOCAL_MODELS_PATH` to its directory, or pass its full path
+as `model`. Every other model must be obtained by you:
 
 - **Hugging Face models** (CellViT, HoVer-Net, and others in
   `zoo/wsinsight-zoo-registry.json`) download from their `hf_repo_id` and
@@ -192,7 +195,7 @@ checkpoint once per organ, in an environment with the upstream source and
 HF_HUB_OFFLINE=1 PYTHONPATH=/path/to/CytoFormer python -m wsinsight.modellib.cytoformer_export \
   --model-dir /path/to/cytoformer-checkpoints --organ breast \
   --output models/cytoformer-breast
-# or: --detector cellpose --cellpose-model /models/cellpose/cpsam
+# or: --detector cellpose --cellpose-model /models/cellpose/cpsam_v2
 ```
 
 The bundle keeps only the selected organ's head, so its classes are that
@@ -221,7 +224,7 @@ their nuclei from a detector that WSInsight runs before patching. Besides
 ```json
 "object_detection": {
   "name": "cellpose",
-  "model": "/models/cellpose/cpsam",
+  "model": "cpsam_v2",
   "diameter_um": null,
   "flow_threshold": 0.4,
   "cellprob_threshold": 0.0,
@@ -235,9 +238,9 @@ each nucleus is kept once by the block that contains its centroid. The
 classifier then sees one `patch_size_pixels` crop centred on every nucleus,
 and `--export-geojson` writes the Cellpose contours. `diameter_um` is
 converted to pixels with the slide's spacing; leave it `null` to let Cellpose
-estimate it. Install the extra with `pip install 'wsinsight[cellpose]'` and point
-`model` at a local checkpoint, because named models are downloaded on first
-use.
+estimate it. Install the extra with `pip install 'wsinsight[cellpose]'`. `model`
+takes either a Cellpose name (`cpsam_v2`, downloaded on first use) or the full
+path to a local checkpoint.
 
 StarDist works the same way. Its `object_detection` block may set `model_dir` to
 a local StarDist 2D folder (`config.json`, `thresholds.json`, `weights_best.h5`),

@@ -1,3 +1,6 @@
+# Local Cellpose weights (about 1.2 GB); Cellpose downloads them on first use
+/cellpose/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

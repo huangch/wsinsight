@@ -61,6 +61,7 @@ def labels_to_objects(
 def _load_cellpose(model_name: str) -> Any:
     try:
         import torch
+
         from cellpose import models
     except ImportError as exc:
         raise RuntimeError(
@@ -85,7 +86,7 @@ def detect_cellpose(
     Returns ``(centroids, contours)`` in level-0 pixels, aligned row for row.
     """
     if model is None:
-        model = _load_cellpose(options.get("model", "cpsam"))
+        model = _load_cellpose(options.get("model", "cpsam_v2"))
     diameter_um = options.get("diameter_um")
     eval_kwargs = {
         "diameter": diameter_um / mpp if diameter_um else None,
