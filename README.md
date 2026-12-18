@@ -140,31 +140,17 @@ as `model`. Every other model must be obtained by you:
   `zoo/wsinsight-zoo-registry.json`) download from their `hf_repo_id` and
   `hf_revision`, or work offline from a local copy via `--zoo-model-dir`.
 - **HistoPLUS and CytoFormer** are license-gated. Obtain each checkpoint
-  under its upstream license, then run the exporters below to build a
-  WSInsight bundle. Converted bundles are not redistributed here.
+  under its upstream license, then use the corresponding
+  [`wsinsight-train` exporter](https://github.com/huangch/wsinsight-model-development/tree/main/wsinsight-train)
+  to build a WSInsight bundle. Converted bundles are not redistributed here.
 
 ### Run HistoPLUS as a native model
 
-Export an authorized local [HistoPLUS](https://github.com/owkin/histoplus)
-checkpoint once, in an environment where the upstream source is importable
-(for example `PYTHONPATH=/path/to/histoplus`) together with the `timm`
-version it pins (1.0.8; newer `timm` passes arguments the upstream ViT
-rejects). `xformers` is optional: without it the exporter substitutes an
-equivalent pure-PyTorch SwiGLU, which loads the same weights. Use `20x` for
-the 0.5 µm/px checkpoint or `40x` for the 0.25 µm/px checkpoint; the selected
-variant must match the weights. The exporter writes the 15 HistoPLUS classes,
-784 px tiles, and Bioptimus normalization into `config.json`; do not reuse a
-CellViT/PanNuke config.
-
-```bash
-HF_HUB_OFFLINE=1 python -m wsinsight.modellib.histoplus_export \
-  --weights /path/to/histoplus_cellvit_segmentor_40x.pt \
-  --magnification 40x --output models/histoplus-40x
-```
-
-Run the resulting `config.json` and `torchscript_model.pt` bundle just like
-a local CellViT bundle. No HistoPLUS executable or Python package is needed
-at inference time:
+Use `wsitrain export-histoplus` in an export environment with an authorized
+[HistoPLUS](https://github.com/owkin/histoplus) source checkout and its pinned
+`timm` version. Choose `20x` for the 0.5 µm/px checkpoint or `40x` for the
+0.25 µm/px checkpoint. The resulting bundle can be run like any other local
+model; no HistoPLUS package is needed at inference time:
 
 ```bash
 HF_HUB_OFFLINE=1 wsinsight run --wsi-dir slides/ --results-dir results-histoplus-native/ \
@@ -186,17 +172,10 @@ using or sharing any checkpoint or exported bundle.
 nucleus at a time from a 56 µm crop resized to 224 px; it does not detect
 nuclei. WSInsight runs it as an object-based crop classifier: a detector
 (StarDist by default, or Cellpose) finds the nuclei, then WSInsight crops a
-56 µm patch centred on each one and runs the model. Export an authorized local
-checkpoint once per organ, in an environment with the upstream source and
-`timm` importable. `--model-dir` must contain `checkpoint.pth` and
-`organ_celltype_map.json`:
-
-```bash
-HF_HUB_OFFLINE=1 PYTHONPATH=/path/to/CytoFormer python -m wsinsight.modellib.cytoformer_export \
-  --model-dir /path/to/cytoformer-checkpoints --organ breast \
-  --output models/cytoformer-breast
-# or: --detector cellpose --cellpose-model /models/cellpose/cpsam_v2
-```
+56 µm patch centred on each one and runs the model. Create an organ-specific
+bundle with `wsitrain export-cytoformer` in an environment with an authorized
+CytoFormer source checkout and its dependencies. The checkpoint directory
+must contain `checkpoint.pth` and `organ_celltype_map.json`.
 
 The bundle keeps only the selected organ's head, so its classes are that
 organ's cell types, matching upstream's organ-restricted prediction. Run it
