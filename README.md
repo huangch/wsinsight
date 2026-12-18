@@ -221,6 +221,10 @@ estimate it. Install the extra with `pip install 'wsinsight[cellpose]'`. `model`
 takes either a Cellpose name (`cpsam_v2`, downloaded on first use) or the full
 path to a local checkpoint.
 
+The CLI hides Cellpose's INFO messages by default, while keeping its warnings
+and errors and WSInsight's per-slide nucleus count. To include Cellpose INFO,
+pass `wsinsight --log-level info run ...`.
+
 StarDist works the same way. Its `object_detection` block may set `model_dir` to
 a local StarDist 2D folder (`config.json`, `thresholds.json`, `weights_best.h5`),
 which runs fully offline. Without it, `model` names a pretrained model

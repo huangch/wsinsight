@@ -1,4 +1,9 @@
+import logging
+
+import click
 import numpy as np
+import pytest
+from click.testing import CliRunner
 from PIL import Image
 from shapely.geometry import box
 
@@ -103,3 +108,26 @@ def test_cellpose_branch_writes_centred_crops_and_contours(tmp_path, monkeypatch
         assert f["coords"][:].tolist() == [[244, 344], [544, 444]]
         assert f["coords"].attrs["patch_size"] == 112
         assert f["polygons/offsets"][:].tolist() == [0, 4, 8]
+
+
+@pytest.mark.parametrize("show_cellpose_info", [False, True])
+def test_cli_quiets_cellpose_info_by_default(show_cellpose_info, caplog, monkeypatch):
+    from wsinsight.cli.cli import cli
+
+    @click.command("cellpose-log-probe")
+    def probe():
+        logging.getLogger("cellpose.dynamics").info("No cell pixels found.")
+        logging.getLogger("cellpose.dynamics").warning("No masks found.")
+        logging.getLogger("wsinsight.patchlib.detect").info("Cellpose found 10 nuclei")
+
+    monkeypatch.setitem(cli.commands, "cellpose-log-probe", probe)
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.NOTSET, logger="cellpose")
+
+    flags = ["--log-level", "info"] if show_cellpose_info else []
+    result = CliRunner().invoke(cli, [*flags, "cellpose-log-probe"])
+
+    assert result.exit_code == 0, result.output
+    assert ("No cell pixels found." in caplog.messages) is show_cellpose_info
+    assert "No masks found." in caplog.messages
+    assert "Cellpose found 10 nuclei" in caplog.messages

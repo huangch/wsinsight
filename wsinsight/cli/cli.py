@@ -10,6 +10,7 @@ from typing import Any
 from typing import Literal
 
 import click
+from click.core import ParameterSource
 
 from ..wsi import set_backend
 from .agg import agg
@@ -71,7 +72,7 @@ def _experimental_enabled() -> bool:
     "--log-level",
     default="info",
     type=click.Choice(_logging_levels),
-    help="Set the loudness of logging.",
+    help="Set the logging level. Cellpose defaults to warning unless this is set.",
 )
 @click.version_option()
 @click.pass_context
@@ -86,6 +87,12 @@ def cli(
     levels = {level: getattr(logging, level.upper()) for level in _logging_levels}
     level = levels[log_level]
     logging.basicConfig(level=level)
+    cellpose_level = (
+        logging.WARNING
+        if ctx.get_parameter_source("log_level") == ParameterSource.DEFAULT
+        else level
+    )
+    logging.getLogger("cellpose").setLevel(cellpose_level)
 
     if backend is not None:
         set_backend(backend)
